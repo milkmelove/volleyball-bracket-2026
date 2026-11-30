@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1120">
+<title>NCAA Volleyball Bracket 2026 — Model Picks</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="header-inner">
+    <div>
+      <h1>NCAA Volleyball 2026</h1>
+      <p class="subtitle">Women&rsquo;s Division I &middot; 64-team bracket &middot; Model picks + your bracket</p>
+      <p class="dates">First round Dec 3&ndash;4 &middot; Regionals Dec 10&ndash;13 &middot; Final Four Dec 17 &amp; 20, Alamodome, San Antonio</p>
+    </div>
+    <div class="champ-chip" id="champChip" hidden></div>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" role="tablist" aria-label="Views">
+  <button class="tab active" data-view="bracket" role="tab">Bracket</button>
+  <button class="tab" data-view="finalfour" role="tab">Final Four</button>
+  <button class="tab" data-view="odds" role="tab">Title Odds</button>
+  <button class="tab" data-view="compare" role="tab">Compare</button>
+</nav>
+
+<div class="modebar">
+  <div class="seg" role="group" aria-label="Mode">
+    <button id="modePicks" class="seg-btn active">My picks</button>
+    <button id="modeResults" class="seg-btn">Results</button>
+  </div>
+  <div class="score-strip" id="scoreStrip"></div>
+  <button id="resetBtn" class="reset-btn" type="button">Reset</button>
+</div>
+<div class="mode-hint" id="modeHint"></div>
+
+<main id="view"></main>
+
+<footer class="app-footer">
+  <p><strong>Model:</strong> Volleyball Ratings project, ratings refit through Sat Nov 28 finals (4,947 games). All matches neutral-site. Probabilities are a starting point, not locks — regular-season ratings on single-elimination games. Nebraska&rsquo;s 58% title odds are probably too high (stretched tail).</p>
+  <p><strong>Semifinal pairing — corrected:</strong> the projection file assumed Nebraska-region vs Pitt-region and Kentucky-region vs Louisville-region. The real bracket sends the <strong>Nebraska and Louisville</strong> quadrants into one semifinal and the <strong>Kentucky and Pittsburgh</strong> quadrants into the other. This app uses the real pairing. Semifinal/final win % shown here are the model&rsquo;s head-to-head numbers for that exact matchup, wherever the file priced it.</p>
+  <p><strong>Set scores:</strong> most likely scoreline per match; &ldquo;exact&rdquo; is the chance of that exact scoreline. 25 of 63 matches are flagged Close (top two scorelines within 8 pts). Fair ML prices are the model&rsquo;s pre-odds fair prices for Round 1 only.</p>
+  <p class="src">Sources: ncaa-bracket-projection-2026-11-29.md &middot; ncaa-r1-preodds-2026-11-29.md &middot; NCAA bracket (selection show Nov 29, 2026). Picks &amp; results save on this device only.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
