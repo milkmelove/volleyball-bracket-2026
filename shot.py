@@ -73,7 +73,7 @@ with sync_playwright() as p:
     pg.locator(".tab", has_text="Title Odds").click()
     pg.wait_for_timeout(300)
     check("odds rows = 10", pg.locator(".odds-row").count() == 10)
-    check("Nebraska 58.0% shown", "58.0%" in pg.inner_text("main"))
+    check("Nebraska 60.2% shown", "60.2%" in pg.inner_text("main"))
     pg.screenshot(path=os.path.join(OUT, "mobile-odds.png"), full_page=True)
     # re-apply the Hawaii upset pick (state was cleared before the FF checks)
     pg.locator(".tab", has_text="Bracket").click()
@@ -87,22 +87,34 @@ with sync_playwright() as p:
     check("disagreement listed (Hawaii)", "Hawaii" in cmp_text)
     check("upset watch cards = 8", pg.locator(".upset-card").count() == 8)
     pg.screenshot(path=os.path.join(OUT, "mobile-compare.png"), full_page=True)
-    # Results mode: mark Nebraska R1 win, check scoring
+    # Results mode: mark a win in an ungraded match, check the tally moves.
+    # (Tally-relative: official RESULTS may already grade some matches.)
     pg.locator(".tab", has_text="Bracket").click()
     pg.wait_for_timeout(200)
     pg.locator("#modeResults").click()
     pg.wait_for_timeout(200)
-    pg.locator(".round-col").nth(0).locator(".match").nth(0).locator(".team-row", has_text="Nebraska").click()
+    def strip_tally():
+        m = pg.evaluate("() => { const t = document.querySelector('#scoreStrip').innerText; const m = t.match(/Model\\s+(\\d+)\\/(\\d+)/); return m ? [parseInt(m[1]), parseInt(m[2])] : [0, 0]; }")
+        return m
+    before = strip_tally()
+    pg.evaluate("""() => {
+      const card = [...document.querySelectorAll('.round-col .match')]
+        .find(c => !c.querySelector('.result-badge'));
+      if (card) card.querySelector('.team-row.is-model').click();
+    }""")
     pg.wait_for_timeout(300)
-    strip = pg.inner_text("#scoreStrip")
-    check("score strip updates after result", "Model 1/1" in strip, strip)
+    after = strip_tally()
+    check("score strip updates after result", after[0] == before[0] + 1 and after[1] == before[1] + 1, f"{before} -> {after}")
     check("result check shown", pg.locator(".tag-result").count() >= 1)
     pg.screenshot(path=os.path.join(OUT, "mobile-results.png"))
-    # reset
+    # reset: only YOUR picks/results clear — official RESULTS stay.
     pg.on("dialog", lambda d: d.accept())
     pg.locator("#resetBtn").click()
     pg.wait_for_timeout(300)
-    check("reset clears results", "No results marked yet" in pg.inner_text("#scoreStrip"))
+    cleared = pg.evaluate("() => { const s = JSON.parse(localStorage.getItem('vb-bracket-2026-v1') || '{}'); return (Object.keys(s.picks || {}).length + Object.keys(s.results || {}).length); }")
+    check("reset clears picks+results", cleared == 0, str(cleared))
+    r2txt = pg.locator(".round-col").nth(1).inner_text()
+    check("reset restores model flow", "Missouri" in r2txt and "Hawaii" not in r2txt, r2txt[:120])
     pg.close()
 
     # ---------- desktop ----------

@@ -165,6 +165,32 @@ main { max-width: 1100px; margin: 0 auto; padding: 12px 12px 24px; }
 .match-detail .warn { color: var(--gold); font-weight: 700; }
 .match-detail .good { color: var(--green); font-weight: 700; }
 .match-detail .bad { color: var(--red); font-weight: 700; }
+.match-detail .muted-note { color: var(--muted2); font-size: 11px; }
+
+/* result badge on a finished match card */
+.result-badge {
+  flex: none; font-size: 10.5px; font-weight: 800; letter-spacing: .03em;
+  color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px;
+}
+.result-badge.ok { color: var(--green); border-color: #1f5c3d; background: rgba(47, 212, 138, .12); }
+.result-badge.miss { color: var(--red); border-color: #6e2b2b; background: rgba(255, 107, 107, .12); }
+
+/* the model's pick, graded once the game is final */
+.team-row.pick-right { background: rgba(47, 212, 138, .14); }
+.team-row.pick-right .tag-model { color: var(--green); border-color: #1f5c3d; }
+.team-row.pick-wrong { background: rgba(255, 107, 107, .12); }
+.team-row.pick-wrong .tag-model { color: var(--red); border-color: #6e2b2b; }
+
+/* model record tally on the bracket view */
+.model-tally {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 12.5px; color: var(--muted); margin: 0 0 12px;
+}
+.model-tally b { color: var(--gold); }
+.tally-chip {
+  border: 1px solid var(--border); background: var(--surface);
+  border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; color: var(--text);
+}
 
 /* Final Four */
 .ff-grid { display: grid; gap: 12px; }

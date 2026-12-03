@@ -29,6 +29,10 @@ Tournament, with the Volleyball Ratings model picks pre-filled.
   title odds, region win %.
 - `ncaa-r1-preodds-2026-11-29.md` — Round 1 calibrated win % and fair
   moneyline prices.
+- Dec 1 corrected title odds (top 4 only) — Nebraska 60.2, Pitt 20.7,
+  Louisville 7.4, Kentucky 6.7 — recomputed from the correct semifinal
+  pairing (Nebraska-reg vs Louisville-reg, Kentucky-reg vs Pitt-reg).
+  The remaining title odds are the Nov 29 file.
 - `verify_data.py` cross-checks every matchup, set score, win %, fair
   price, title odd and region win % in this app against those files
   (plus the bracket generator in `~/workspace/volleyball/bracket-widget/`).
@@ -48,8 +52,30 @@ Pitt directly, so Semifinal 2 has no model pick — it's your call.
 
 Ratings refit through Sat Nov 28 finals (4,947 games), all matches
 neutral-site. Regular-season ratings on single-elimination games are a
-starting point, not locks. Nebraska's 58% title odds are probably too
+starting point, not locks. Nebraska's 60.2% title odds are probably too
 high (stretched tail). 25 of 63 matches are flagged Close.
+
+## Results — grading the model as games finish
+
+Official finals live in `RESULTS` in `app.js` (`{ w: winner, score: '3-1' }`,
+keyed by match id, e.g. `'NEB-R1-0'`). A finished game shows a
+`Final 3-1` badge on its card and the model's pick turns green (right)
+or red (wrong); the bracket view carries a "Model so far: W–L" tally,
+overall and per round. Official results lock the bracket and are never
+cleared by Reset (that only clears your picks/results). Refresh after
+each round with:
+
+```sh
+node tools/update-results.mjs 20261203 20261204   # print new RESULTS entries
+node tools/update-results.mjs 20261203 --write    # write them into app.js
+```
+
+The script fetches the ESPN scoreboard JSON for the given dates, maps
+completed games to bracket rows by team name, and prints (or writes)
+the entries to add. It never guesses a score: games it cannot map are
+listed as warnings for a manual add. Cross-check finals on
+[NCAA.com live updates](https://www.ncaa.com/live-updates/volleyball-women/d1/ncaa-womens-volleyball-regionals-live-updates-bracket-scores)
+before deploying.
 
 ## Run locally / verify rendering
 

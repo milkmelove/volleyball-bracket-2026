@@ -6,6 +6,10 @@
   (all 63 set-score calls + title odds)
 - ~/workspace/goals/claude-sports-prediction-models/files/ncaa-r1-preodds-2026-11-29.md
   (R1 cal % + fair ML)
+- Dec 1 corrected title odds (top 4 only): Nebraska 60.2, Pitt 20.7,
+  Louisville 7.4, Kentucky 6.7 — recomputed from the correct semifinal
+  pairing. The md table still holds the Nov 29 top-4 numbers, so check #4
+  expects the corrected values for those four and the md values for the rest.
 Name mapping: app.js uses bracket display names; source files use projection names.
 """
 import ast
@@ -209,8 +213,14 @@ for w, loser, score, exact, close in sf_calls + f_calls:
     if h and (h[0] != disp(w) or h[2] != score or abs(h[3] - exact) > 0.01):
         err(f"H2H {key} inconsistent with md call {w} {score} ({exact})")
 
-# 4. Title odds vs md
+# 4. Title odds: top 4 are the Dec 1 corrected run (correct semifinal pairing),
+# the rest vs the Nov 29 md table.
+CORRECTED_TOP4 = {"Nebraska": 60.2, "Pitt": 20.7, "Louisville": 7.4, "Kentucky": 6.7}
 for name, pct in TITLE_JS:
+    if name in CORRECTED_TOP4:
+        if abs(pct - CORRECTED_TOP4[name]) > 0.01:
+            err(f"title odds {name}: app.js {pct} != Dec 1 corrected {CORRECTED_TOP4[name]}")
+        continue
     md_pct = next((v for k, v in todds_md.items() if disp(k) == disp(name)), None)
     if md_pct is None:
         err(f"title odds: {name} not in md table"); continue

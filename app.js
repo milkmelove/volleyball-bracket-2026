@@ -4,6 +4,8 @@
  * Semifinal pairing uses the REAL bracket: Nebraska-reg vs Louisville-reg,
  * Kentucky-reg vs Pitt-reg (the projection file assumed the other pairing).
  * SF/final win % are the model's head-to-head numbers for that exact matchup.
+ * Title odds: top 4 are the Dec 1 corrected run (correct semifinal pairing);
+ * the rest are the Nov 29 projection file.
  */
 'use strict';
 
@@ -121,11 +123,20 @@ const REGIONS = [
 ];
 
 const TITLE_ODDS = [
-  ['Nebraska', 58.0], ['Pitt', 18.1], ['Louisville', 10.2], ['Kentucky', 8.0],
+  ['Nebraska', 60.2], ['Pitt', 20.7], ['Louisville', 7.4], ['Kentucky', 6.7],
   ['Wisconsin', 2.0], ['Arizona State', 0.7], ['Florida', 0.7], ['SMU', 0.6],
   ['BYU', 0.5], ['Tennessee', 0.5],
 ];
 const REGION_WIN = { NEB: ['Nebraska', 95.2], PITT: ['Pitt', 68.0], UK: ['Kentucky', 53.9], LOU: ['Louisville', 55.6] };
+
+/* Official results, verified against the source (ESPN/NCAA scoreboard).
+ * Key: match id (e.g. 'NEB-R1-0'). Value: { w: winner, score: '3-1' }.
+ * Round-agnostic — R2/S16/E8/SF/F use the same shape. Empty until games finish.
+ * Refresh after each round with tools/update-results.mjs. Official results
+ * lock the bracket and grade the model; the Reset button only clears YOUR
+ * picks/results (localStorage), never these. */
+const RESULTS = {
+};
 
 const UPSET_WATCH = [
   { round: 'Sweet 16', text: 'Florida over BYU', pct: 51.1 },
@@ -217,11 +228,23 @@ function modelPick(id, parts) {
   return null;
 }
 
+/* Actual result for a match: official RESULTS first (verified finals),
+ * then a result the user marked in Results mode (winner only, no score).
+ * Official results are locked — tapping a team on an officially graded
+ * match does nothing. */
+function getResult(id) {
+  const off = RESULTS[id];
+  if (off) return { w: off.w, score: off.score, official: true };
+  const u = state.results[id];
+  if (u) return { w: u, score: null, official: false };
+  return null;
+}
+
 function effWinner(id) {
   const parts = participants(id);
   if (!parts[0] || !parts[1]) return null;
-  const res = state.results[id];
-  if (res && parts.indexOf(res) !== -1) return res;
+  const gr = getResult(id);
+  if (gr && parts.indexOf(gr.w) !== -1) return gr.w;
   const pk = state.picks[id];
   if (pk && parts.indexOf(pk) !== -1) return pk;
   const mp = modelPick(id, parts);
@@ -241,19 +264,35 @@ function matchLabel(id) {
 
 function scores() {
   let mC = 0, mT = 0, yC = 0, yT = 0;
+  const byRound = {};
   ALL_IDS.forEach(function (id) {
-    const res = state.results[id];
-    if (!res) return;
+    const gr = getResult(id);
+    if (!gr) return;
+    const res = gr.w;
     const parts = participants(id);
     if (!parts[0] || !parts[1]) return;
     const mp = modelPick(id, parts);
-    mT++; yT++;
-    if (mp && mp.w === res) mC++;
+    const p = parseId(id);
+    const round = p ? p.round : id;
+    const rb = byRound[round] || (byRound[round] = { mC: 0, mT: 0, yC: 0, yT: 0 });
+    /* A match only counts for a side that made a call: the model counts
+     * where it priced the matchup; you count where you picked or where
+     * the model pick stood as your default. A matchup nobody called
+     * (e.g. Semifinal 2, or an upset-changed later round) is neither
+     * a hit nor a miss for anyone. */
     const pk = state.picks[id];
-    const yours = (pk && parts.indexOf(pk) !== -1) ? pk : (mp ? mp.w : null);
-    if (yours === res) yC++;
+    const userPicked = pk && parts.indexOf(pk) !== -1;
+    if (mp) {
+      mT++; rb.mT++;
+      if (mp.w === res) { mC++; rb.mC++; }
+    }
+    if (userPicked || mp) {
+      yT++; rb.yT++;
+      const yours = userPicked ? pk : mp.w;
+      if (yours === res) { yC++; rb.yC++; }
+    }
   });
-  return { mC: mC, mT: mT, yC: yC, yT: yT };
+  return { mC: mC, mT: mT, yC: yC, yT: yT, byRound: byRound };
 }
 
 /* ---------- helpers ---------- */
@@ -267,19 +306,22 @@ function pctNum(pctText) {
 }
 
 /* ---------- rendering ---------- */
-function teamRowHTML(id, team, parts, mp, winner) {
+function teamRowHTML(id, team, parts, mp, winner, gr) {
   const seed = SEEDS[team];
   const isModel = mp && mp.w === team;
   const isPick = state.picks[id] === team && parts.indexOf(state.picks[id]) !== -1;
-  const isResult = state.results[id] === team;
+  const isResult = gr && gr.w === team;
   const isLoser = winner && winner !== team;
   const cls = ['team-row'];
   if (isModel) cls.push('is-model');
   if (isPick) cls.push('is-pick');
   if (isResult) cls.push('is-result');
   if (isLoser) cls.push('is-loser');
+  /* grade the model's pick once the game is final: green if the model
+   * called the winner, red if it missed. */
+  if (isModel && gr) cls.push(mp.w === gr.w ? 'pick-right' : 'pick-wrong');
   let marks = '';
-  if (isModel && mp) marks += '<span class="score-pill" title="Model set-score call">' + esc(mp.score) + '</span>';
+  if (isModel && mp) marks += '<span class="score-pill' + (gr ? ' dim' : '') + '" title="Model set-score call">' + esc(mp.score) + '</span>';
   if (isModel) marks += '<span class="tag-model">MODEL</span>';
   if (isPick && !isModel) marks += '<span class="tag-you">YOU</span>';
   if (isPick && isModel) marks += '<span class="tag-you">YOU</span>';
@@ -298,17 +340,24 @@ function matchCardHTML(id) {
   const winner = effWinner(id);
   const label = matchLabel(id);
   const tbd = !parts[0] || !parts[1];
+  const gr = getResult(id);
   let head = '<div class="match-tag"><span>' + esc(label) + '</span>';
   if (mp) head += '<span class="model-pct">MODEL ' + esc(mp.pct) + '</span>';
+  if (gr) {
+    const graded = !!mp;
+    const ok = graded && mp.w === gr.w;
+    head += '<span class="result-badge' + (graded ? (ok ? ' ok' : ' miss') : '') + '">Final'
+      + (gr.score ? ' ' + esc(gr.score) : '') + '</span>';
+  }
   head += '</div>';
   let body = '';
   if (tbd) {
     body = '<div class="team-row is-tbd"><span class="seed" style="visibility:hidden">–</span><span class="tname">Winner TBD</span></div>'
       + '<div class="team-row is-tbd"><span class="seed" style="visibility:hidden">–</span><span class="tname">Winner TBD</span></div>';
   } else {
-    body = teamRowHTML(id, parts[0], parts, mp, winner) + teamRowHTML(id, parts[1], parts, mp, winner);
+    body = teamRowHTML(id, parts[0], parts, mp, winner, gr) + teamRowHTML(id, parts[1], parts, mp, winner, gr);
   }
-  const res = state.results[id];
+  const res = gr ? gr.w : null;
   const detailId = 'det-' + id;
   let detail = '';
   if (mp) {
@@ -320,10 +369,11 @@ function matchCardHTML(id) {
   } else if (!tbd) {
     detail += '<div>No direct model price for this matchup — the projection file never priced these two teams against each other. Your call.</div>';
   }
-  if (res) {
-    const ok = mp && mp.w === res;
-    detail += '<div><b>Result:</b> ' + esc(res) + ' won. '
-      + (mp ? (ok ? '<span class="good">Model got it right.</span>' : '<span class="bad">Model missed this one.</span>') : 'No model call to grade.') + '</div>';
+  if (gr) {
+    const ok = mp && mp.w === gr.w;
+    detail += '<div><b>Result:</b> ' + esc(gr.w) + ' won' + (gr.score ? ' ' + esc(gr.score) : '') + '. '
+      + (mp ? (ok ? '<span class="good">Model got it right.</span>' : '<span class="bad">Model missed this one.</span>') : 'No model call to grade.')
+      + (gr.official ? ' <span class="muted-note">(official final)</span>' : ' <span class="muted-note">(marked by you)</span>') + '</div>';
   }
   const foot = '<div class="match-foot">'
     + '<button type="button" class="mini-btn" data-act="detail" data-id="' + id + '">Details</button>'
@@ -331,6 +381,25 @@ function matchCardHTML(id) {
     + '</div>';
   return '<div class="match' + (winner ? ' decided' : '') + '" data-match="' + id + '">' + head + body
     + '<div class="match-detail" id="' + detailId + '" hidden>' + detail + '</div>' + foot + '</div>';
+}
+
+/* Model record tally: overall + per round, shown on the bracket view. */
+function modelTallyHTML() {
+  const s = scores();
+  if (s.mT === 0) {
+    return '<div class="model-tally">Model so far: no finals yet — finished games turn green when the model called them right, red when it missed.</div>';
+  }
+  const order = [['R1', ['R1']], ['R2', ['R2']], ['S16', ['S16']], ['E8', ['E8']], ['SF', ['SF1', 'SF2']], ['F', ['F']]];
+  let chips = '';
+  order.forEach(function (pair) {
+    let c = 0, t = 0;
+    pair[1].forEach(function (r) {
+      const rb = s.byRound[r];
+      if (rb) { c += rb.mC; t += rb.mT; }
+    });
+    if (t > 0) chips += '<span class="tally-chip">' + pair[0] + ' ' + c + '–' + (t - c) + '</span>';
+  });
+  return '<div class="model-tally"><b>Model so far: ' + s.mC + '–' + (s.mT - s.mC) + '</b>' + chips + '</div>';
 }
 
 function renderBracket() {
@@ -345,6 +414,7 @@ function renderBracket() {
       + esc(r.name) + '<small>#' + r.overall + '</small></button>';
   });
   html += '</div>';
+  html += modelTallyHTML();
   html += '<div class="bracket-scroll"><div class="bracket-cols">';
   ['R1', 'R2', 'S16', 'E8'].forEach(function (round) {
     const count = round === 'R1' ? 8 : round === 'R2' ? 4 : round === 'S16' ? 2 : 1;
@@ -371,10 +441,10 @@ function renderFinalFour() {
   html += '</div>';
   if (champ) {
     html += '<div class="champion-card"><h3>Your champion</h3><div class="champ-name">' + esc(champ) + '</div>'
-      + '<p>Model champion: <b>Nebraska</b> (58.0% title odds — probably too high).</p></div>';
+      + '<p>Model champion: <b>Nebraska</b> (60.2% title odds — probably too high).</p></div>';
   } else {
     html += '<div class="champion-card"><h3>Model champion</h3><div class="champ-name">Nebraska</div>'
-      + '<p>58.0% title odds — beats Louisville 3-1 in the model&rsquo;s final (76.0% to win the match). Pick your own semifinal winners above and the champion updates.</p></div>';
+      + '<p>60.2% title odds — beats Louisville 3-1 in the model&rsquo;s final (76.0% to win the match). Pick your own semifinal winners above and the champion updates.</p></div>';
   }
   html += '<div class="note-box"><b>About the semifinal pairing:</b> the projection file assumed Nebraska-region vs Pitt-region and Kentucky-region vs Louisville-region. The real bracket pairs <b>Nebraska-reg vs Louisville-reg</b> and <b>Kentucky-reg vs Pitt-reg</b>. The file never priced Kentucky vs Pitt directly, so Semifinal 2 has no model pick — it&rsquo;s your call. Win % shown on the other Final Four matches are the model&rsquo;s head-to-head numbers for those exact matchups.</div>';
   return html;
@@ -382,15 +452,16 @@ function renderFinalFour() {
 
 function renderOdds() {
   let html = '<h2 class="view-title">Title odds — model</h2>'
-    + '<p class="view-sub">Exact bracket calculation, every possible opponent weighted. Nebraska&rsquo;s 58% is probably too high — the model&rsquo;s stretched tail inflates the top seed.</p>';
+    + '<p class="view-sub">Exact bracket calculation, every possible opponent weighted. Nebraska&rsquo;s 60.2% is probably too high — the model&rsquo;s stretched tail inflates the top seed.</p>';
   html += '<div class="odds-list">';
   TITLE_ODDS.forEach(function (row, i) {
-    const w = Math.max(2, row[1] / 58 * 100);
+    const w = Math.max(2, row[1] / 60.2 * 100);
     html += '<div class="odds-row' + (i === 0 ? ' top' : '') + '"><span class="oname">' + esc(row[0]) + '</span>'
       + '<span class="obar"><i style="width:' + w.toFixed(1) + '%"></i></span>'
       + '<span class="opct">' + row[1].toFixed(1) + '%</span></div>';
   });
   html += '</div>';
+  html += '<p class="caveat">Top 4 are the Dec 1 corrected run (correct semifinal pairing: Nebraska-reg vs Louisville-reg, Kentucky-reg vs Pitt-reg). The rest are the Nov 29 projection file.</p>';
   html += '<h3 class="section-h">Chance to win the region</h3><div class="region-win">';
   REGIONS.forEach(function (r) {
     const rw = REGION_WIN[r.id];
@@ -406,7 +477,7 @@ function renderCompare() {
   let html = '<h2 class="view-title">Model vs you</h2>'
     + '<p class="view-sub">Your bracket starts as the model&rsquo;s — change any pick to make it yours. Mark real results in <b>Results</b> mode and the scores below update.</p>';
   html += '<div class="score-cards">'
-    + '<div class="score-card model"><h3>Model</h3><div class="big">' + s.mC + ' / ' + s.mT + '</div><p>correct of matches played</p></div>'
+    + '<div class="score-card model"><h3>Model</h3><div class="big">' + s.mC + ' / ' + s.mT + '</div><p>correct of matches called</p></div>'
     + '<div class="score-card you"><h3>You</h3><div class="big">' + s.yC + ' / ' + s.yT + '</div><p>correct of matches played</p></div>'
     + '</div>';
   /* disagreements */
@@ -446,7 +517,7 @@ function renderScoreStrip() {
   const s = scores();
   const el = $('#scoreStrip');
   if (s.mT === 0) {
-    el.innerHTML = '<span>No results marked yet — switch to <b>Results</b> mode when games start Dec 3.</span>';
+    el.innerHTML = '<span>No results yet — mark winners in <b>Results</b> mode as games finish.</span>';
   } else {
     el.innerHTML = '<span class="m">Model <b>' + s.mC + '/' + s.mT + '</b></span>'
       + '<span class="y">You <b>' + s.yC + '/' + s.yT + '</b></span>';
@@ -501,6 +572,8 @@ document.addEventListener('click', function (e) {
     const id = row.dataset.id;
     const team = row.dataset.team;
     if (state.mode === 'results') {
+      /* official finals are locked — tapping does nothing on those cards */
+      if (RESULTS[id]) return;
       if (state.results[id] === team) delete state.results[id];
       else state.results[id] = team;
     } else {
