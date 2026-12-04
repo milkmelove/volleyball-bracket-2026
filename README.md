@@ -77,6 +77,33 @@ listed as warnings for a manual add. Cross-check finals on
 [NCAA.com live updates](https://www.ncaa.com/live-updates/volleyball-women/d1/ncaa-womens-volleyball-regionals-live-updates-bracket-scores)
 before deploying.
 
+## Live scores — the app polls ESPN itself
+
+On tournament game days (Dec 3–6, 10–13, 17, 20) the app fetches the
+same ESPN scoreboard JSON directly in the browser every 2 minutes
+while any of today's games is in progress or still to play, and a game
+that goes final renders immediately — same `Final 3-1` badge, green/red
+model grade, and updated tally — with no reload and no deploy. ESPN
+sends `Access-Control-Allow-Origin: *` on that endpoint, so the
+cross-origin fetch works from the GitHub Pages origin. A failed fetch
+keeps the last known state and retries on the next poll; polling pauses
+while the tab is hidden and stops once all of today's games are final
+(or on non-game days, when it never starts). Live finals lock the
+bracket the same way official ones do, and a baked-in `RESULTS` entry
+always wins if the two ever disagree. A "Live · updated H:MM ET" line
+sits under the tally while polling is active.
+
+**Known issue (verified Dec 3):** `tools/update-results.mjs` reads
+`team.displayName` ("Miami Hurricanes"), which matches neither its
+alias table nor the app's team names — run against Dec 3 it mapped 0
+of the 5 finals, all warnings. The in-browser poller reads
+`shortDisplayName` first ("Miami", "Wright St", "S Dakota St") with
+the short-form aliases, which maps 55 of the 56 teams seen; until the
+script is fixed the same way, the twice-daily crons will not bake
+finals in and the app leans on the live poller. The cron schedule
+itself (morning report + night silent refresh) is still the right
+backstop — it just needs the script fix to do its job.
+
 ## Run locally / verify rendering
 
 ```sh

@@ -229,12 +229,16 @@ function modelPick(id, parts) {
 }
 
 /* Actual result for a match: official RESULTS first (verified finals),
- * then a result the user marked in Results mode (winner only, no score).
- * Official results are locked — tapping a team on an officially graded
- * match does nothing. */
+ * then a final that arrived live this session (same ESPN source, rendered
+ * the same way), then a result the user marked in Results mode (winner
+ * only, no score). Official results are locked — tapping a team on an
+ * officially graded match does nothing. Live finals lock the same way;
+ * a baked-in result always wins if the two ever disagree. */
 function getResult(id) {
   const off = RESULTS[id];
   if (off) return { w: off.w, score: off.score, official: true };
+  const lv = liveResults[id];
+  if (lv) return { w: lv.w, score: lv.score, official: false, live: true };
   const u = state.results[id];
   if (u) return { w: u, score: null, official: false };
   return null;
@@ -294,6 +298,248 @@ function scores() {
   });
   return { mC: mC, mT: mT, yC: yC, yT: yT, byRound: byRound };
 }
+
+/* ---------- live results (real-time poller) ---------- */
+/* The app polls ESPN's public scoreboard in the browser, so a game that
+ * goes final shows up within ~2 minutes — same green/red badge, exact
+ * set score, updated tally — with no reload and no deploy. ESPN sends
+ * Access-Control-Allow-Origin: * on this endpoint (verified Dec 3 via
+ * the response headers), so a plain cross-origin fetch works from the
+ * GitHub Pages origin; no proxy, no key. A failed fetch keeps the last
+ * known state and retries on the next poll; nothing is ever shown to
+ * the user as an error. Baked-in RESULTS always wins: a live entry is
+ * never stored for a match id that already has one. */
+const LIVE_API = 'https://site.api.espn.com/apis/site/v2/sports/volleyball/womens-college-volleyball/scoreboard';
+const LIVE_POLL_MS = 120000;
+const LIVE_FETCH_TIMEOUT_MS = 15000;
+/* Tournament game days (ET). No polling on any other date. */
+const GAME_DAYS = { '20261203': 1, '20261204': 1, '20261205': 1, '20261206': 1, '20261210': 1, '20261211': 1, '20261212': 1, '20261213': 1, '20261217': 1, '20261220': 1 };
+
+/* Team-name mapping, same design as tools/update-results.mjs (normalize,
+ * alias table, exact match against the app's names) — but it reads
+ * shortDisplayName first. ESPN's displayName carries the mascot
+ * ("Miami Hurricanes"), which matches nothing; the short form
+ * ("Miami", "Wright St", "S Dakota St") is what maps. Verified Dec 3:
+ * shortDisplayName maps 55 of 56 real teams seen; the 9 misses below
+ * are the short-form aliases. (The update script still reads
+ * displayName and maps 0 of 5 Dec 3 finals — see README.) */
+const LIVE_ALIASES = {
+  'pittsburgh': 'Pitt',
+  'southeast missouri state': 'SE Missouri St.',
+  'se missouri': 'SE Missouri St.',
+  'fairleigh dickinson': 'FDU',
+  'miami': 'Miami (FL)',
+  'miami fla': 'Miami (FL)',
+  'miami florida': 'Miami (FL)',
+  'coppin state': 'Coppin St.',
+  'south dakota state': 'South Dakota St.',
+  's dakota st': 'South Dakota St.',
+  'wright state': 'Wright St.',
+  'wright st': 'Wright State',
+  'loyola marymount': 'LMU',
+  'uiw': 'Incarnate Word',
+  'arizona st': 'Arizona State',
+  'colorado st': 'Colorado State',
+  'e kentucky': 'Eastern Kentucky',
+  'ga southern': 'Georgia Southern',
+  'michigan st': 'Michigan State',
+  'western ky': 'Western Kentucky',
+};
+function liveNorm(name) {
+  return String(name).toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+const LIVE_APP_TEAMS = new Set();
+Object.keys(R1).forEach(function (r) {
+  R1[r].forEach(function (m) { LIVE_APP_TEAMS.add(m[0]); LIVE_APP_TEAMS.add(m[2]); });
+});
+function liveAppName(espnName) {
+  if (!espnName) return null;
+  const n = liveNorm(espnName);
+  if (LIVE_ALIASES[n]) return LIVE_ALIASES[n];
+  let found = null;
+  LIVE_APP_TEAMS.forEach(function (t) { if (liveNorm(t) === n) found = t; });
+  return found;
+}
+function liveSetScore(a, b) {
+  /* sets won, from the per-set linescores; null if not a 3-x finish */
+  if (!a.linescores || !b.linescores || a.linescores.length === 0) return null;
+  let wa = 0, wb = 0;
+  for (let i = 0; i < Math.min(a.linescores.length, b.linescores.length); i++) {
+    const va = +a.linescores[i].value, vb = +b.linescores[i].value;
+    if (va > vb) wa++; else if (vb > va) wb++;
+  }
+  if (wa === 3 || wb === 3) return wa > wb ? wa + '-' + wb : wb + '-' + wa;
+  return null;
+}
+
+/* Finals that arrived live this session. Baked-in RESULTS always wins:
+ * a live entry is never stored for a match id that already has one. */
+const liveResults = {};
+const live = { active: false, timer: null, lastUpdate: null, today: null, fetching: false };
+
+/* Winner resolution using only verified finals (RESULTS + live) and the
+ * model — never the user's picks or marked results — so a live final is
+ * mapped to its bracket slot the same way tools/update-results.mjs does
+ * it, and an upset in an early round still places the later rounds. */
+function liveResult(id) {
+  const off = RESULTS[id];
+  if (off) return { w: off.w, score: off.score, official: true };
+  const lv = liveResults[id];
+  if (lv) return { w: lv.w, score: lv.score, official: false, live: true };
+  return null;
+}
+function offWinner(id) {
+  const parts = offParticipants(id);
+  if (!parts[0] || !parts[1]) return null;
+  const gr = liveResult(id);
+  if (gr && parts.indexOf(gr.w) !== -1) return gr.w;
+  const mp = modelPick(id, parts);
+  return mp ? mp.w : null;
+}
+function offParticipants(id) {
+  const p = parseId(id);
+  if (p) {
+    if (p.round === 'R1') { const m = R1[p.region][p.idx]; return [m[0], m[2]]; }
+    if (p.round === 'R2') return [offWinner(p.region + '-R1-' + (2 * p.idx)), offWinner(p.region + '-R1-' + (2 * p.idx + 1))];
+    if (p.round === 'S16') return [offWinner(p.region + '-R2-' + (2 * p.idx)), offWinner(p.region + '-R2-' + (2 * p.idx + 1))];
+    if (p.round === 'E8') return [offWinner(p.region + '-S16-0'), offWinner(p.region + '-S16-1')];
+  }
+  if (id === 'SF1') return [offWinner('NEB-E8-0'), offWinner('LOU-E8-0')];
+  if (id === 'SF2') return [offWinner('UK-E8-0'), offWinner('PITT-E8-0')];
+  if (id === 'F') return [offWinner('SF1'), offWinner('SF2')];
+  return [null, null];
+}
+
+function etToday() {
+  const s = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return s.replace(/-/g, '');
+}
+
+function liveLineHTML() {
+  if (!live.active && !live.lastUpdate) return '';
+  if (!live.active) return '<div class="live-line done">Live scores off — all of today&rsquo;s games are final.</div>';
+  const t = live.lastUpdate ? live.lastUpdate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) : '…';
+  return '<div class="live-line"><span class="live-dot"></span>Live &middot; updated ' + esc(t) + ' ET</div>';
+}
+function updateLiveLine() {
+  const html = liveLineHTML();
+  const el = document.querySelector('.live-line');
+  if (el) {
+    if (!html) { el.remove(); return; }
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    if (tmp.firstChild) el.replaceWith(tmp.firstChild);
+    return;
+  }
+  /* the tally only exists on the bracket view; insert the line right
+   * after it when it is there (e.g. polling started after the first
+   * paint, before the first fetch came back) */
+  if (!html) return;
+  const tally = document.querySelector('.model-tally');
+  if (!tally) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  if (tmp.firstChild) tally.after(tmp.firstChild);
+}
+
+function stopLiveTimer() {
+  if (live.timer) { clearTimeout(live.timer); live.timer = null; }
+}
+function scheduleLivePoll() {
+  stopLiveTimer();
+  if (!live.active || document.hidden) return;
+  live.timer = setTimeout(pollLive, LIVE_POLL_MS);
+}
+function stopLivePolling() {
+  live.active = false;
+  stopLiveTimer();
+  updateLiveLine();
+}
+
+function handleLiveData(data) {
+  if (!data || !Array.isArray(data.events)) { scheduleLivePoll(); return; }
+  let added = 0;
+  let allFinal = data.events.length > 0;
+  data.events.forEach(function (ev) {
+    const comp = (ev.competitions || [])[0];
+    if (!comp) return;
+    const st = comp.status && comp.status.type;
+    if (!st || st.state !== 'post') {
+      if (st && (st.state === 'in' || st.state === 'pre')) allFinal = false;
+      return;
+    }
+    const cs = comp.competitors || [];
+    const ca = cs[0], cb = cs[1];
+    if (!ca || !cb) return;
+    let winComp = ca.winner ? ca : cb.winner ? cb : null;
+    if (!winComp && ca.score != null && cb.score != null && ca.score !== cb.score) {
+      winComp = ca.score > cb.score ? ca : cb; /* winner flag sometimes absent; sets won decides */
+    }
+    if (!winComp) return;
+    const loseComp = winComp === ca ? cb : ca;
+    const wTeam = winComp.team || {}, lTeam = loseComp.team || {};
+    const wName = liveAppName(wTeam.shortDisplayName) || liveAppName(wTeam.displayName);
+    const lName = liveAppName(lTeam.shortDisplayName) || liveAppName(lTeam.displayName);
+    if (!wName || !lName) return; /* never guess: unmappable game, the cron + manual add cover it */
+    let score = liveSetScore(winComp, loseComp);
+    if (!score && winComp.score != null && loseComp.score != null) score = winComp.score + '-' + loseComp.score;
+    if (!score) return;
+    let found = null;
+    for (let i = 0; i < ALL_IDS.length; i++) {
+      const id = ALL_IDS[i];
+      if (RESULTS[id]) continue; /* baked-in wins; never store a live entry over one */
+      const parts = offParticipants(id);
+      if (parts[0] && parts[1] && ((parts[0] === wName && parts[1] === lName) || (parts[0] === lName && parts[1] === wName))) { found = id; break; }
+    }
+    if (!found) return;
+    const prev = liveResults[found];
+    if (prev && prev.w === wName && prev.score === score) return;
+    liveResults[found] = { w: wName, score: score };
+    added++;
+  });
+  live.lastUpdate = new Date();
+  if (added > 0) render();
+  else updateLiveLine();
+  if (allFinal) stopLivePolling();
+  else scheduleLivePoll();
+}
+
+function pollLive() {
+  if (live.fetching || !live.active) return;
+  live.fetching = true;
+  const ctl = new AbortController();
+  const to = setTimeout(function () { ctl.abort(); }, LIVE_FETCH_TIMEOUT_MS);
+  fetch(LIVE_API + '?dates=' + live.today, { headers: { accept: 'application/json' }, signal: ctl.signal })
+    .then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    })
+    .then(function (data) {
+      clearTimeout(to);
+      live.fetching = false;
+      handleLiveData(data);
+    })
+    .catch(function () {
+      clearTimeout(to);
+      live.fetching = false;
+      scheduleLivePoll(); /* keep last known state; retry on the next poll */
+    });
+}
+
+function startLivePolling() {
+  const today = etToday();
+  if (!GAME_DAYS[today]) return; /* no games today — never poll */
+  live.today = today;
+  live.active = true;
+  updateLiveLine(); /* show "Live · updated …" right away, before the first fetch lands */
+  pollLive(); /* immediate first fetch so finals already in the books show at once */
+}
+document.addEventListener('visibilitychange', function () {
+  if (!live.active) return;
+  if (document.hidden) stopLiveTimer();
+  else pollLive(); /* fetch immediately on return, then resume the 2-min cadence */
+});
 
 /* ---------- helpers ---------- */
 function esc(s) {
@@ -373,7 +619,7 @@ function matchCardHTML(id) {
     const ok = mp && mp.w === gr.w;
     detail += '<div><b>Result:</b> ' + esc(gr.w) + ' won' + (gr.score ? ' ' + esc(gr.score) : '') + '. '
       + (mp ? (ok ? '<span class="good">Model got it right.</span>' : '<span class="bad">Model missed this one.</span>') : 'No model call to grade.')
-      + (gr.official ? ' <span class="muted-note">(official final)</span>' : ' <span class="muted-note">(marked by you)</span>') + '</div>';
+      + (gr.official ? ' <span class="muted-note">(official final)</span>' : gr.live ? ' <span class="muted-note">(live — just finished)</span>' : ' <span class="muted-note">(marked by you)</span>') + '</div>';
   }
   const foot = '<div class="match-foot">'
     + '<button type="button" class="mini-btn" data-act="detail" data-id="' + id + '">Details</button>'
@@ -387,7 +633,7 @@ function matchCardHTML(id) {
 function modelTallyHTML() {
   const s = scores();
   if (s.mT === 0) {
-    return '<div class="model-tally">Model so far: no finals yet — finished games turn green when the model called them right, red when it missed.</div>';
+    return '<div class="model-tally">Model so far: no finals yet — finished games turn green when the model called them right, red when it missed.</div>' + liveLineHTML();
   }
   const order = [['R1', ['R1']], ['R2', ['R2']], ['S16', ['S16']], ['E8', ['E8']], ['SF', ['SF1', 'SF2']], ['F', ['F']]];
   let chips = '';
@@ -399,7 +645,7 @@ function modelTallyHTML() {
     });
     if (t > 0) chips += '<span class="tally-chip">' + pair[0] + ' ' + c + '–' + (t - c) + '</span>';
   });
-  return '<div class="model-tally"><b>Model so far: ' + s.mC + '–' + (s.mT - s.mC) + '</b>' + chips + '</div>';
+  return '<div class="model-tally"><b>Model so far: ' + s.mC + '–' + (s.mT - s.mC) + '</b>' + chips + '</div>' + liveLineHTML();
 }
 
 function renderBracket() {
@@ -572,8 +818,8 @@ document.addEventListener('click', function (e) {
     const id = row.dataset.id;
     const team = row.dataset.team;
     if (state.mode === 'results') {
-      /* official finals are locked — tapping does nothing on those cards */
-      if (RESULTS[id]) return;
+      /* official and live finals are locked — tapping does nothing on those cards */
+      if (RESULTS[id] || liveResults[id]) return;
       if (state.results[id] === team) delete state.results[id];
       else state.results[id] = team;
     } else {
@@ -593,3 +839,4 @@ $('#resetBtn').addEventListener('click', function () {
 });
 
 render();
+startLivePolling();
