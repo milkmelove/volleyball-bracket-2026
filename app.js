@@ -138,9 +138,12 @@ const REGION_WIN = { NEB: ['Nebraska', 95.2], PITT: ['Pitt', 68.0], UK: ['Kentuc
 const RESULTS = {
   'NEB-R1-1': { w: 'Miami (FL)', score: '3-0' },
   'PITT-R1-1': { w: 'Michigan State', score: '3-1' },
+  'PITT-R1-5': { w: 'Texas A&M', score: '3-0' },
   'UK-R1-1': { w: 'Washington', score: '3-0' },
+  'UK-R1-6': { w: 'Creighton', score: '3-1' },
   'LOU-R1-1': { w: 'Marquette', score: '3-0' },
   'LOU-R1-2': { w: 'North Carolina', score: '3-2' },
+  'LOU-R1-5': { w: 'UCLA', score: '3-1' },
 };
 
 const UPSET_WATCH = [
