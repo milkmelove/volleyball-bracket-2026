@@ -21,5 +21,11 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+      # GitHub's artifact listing lags the upload by seconds; deploy-pages
+      # queries immediately and fails with "Found 0 artifact(s)" if it
+      # runs too soon (hit Dec 3: upload succeeded, deploy found 0
+      # artifacts 0.6s later). Settle before deploying.
+      - name: Let the artifact listing settle
+        run: sleep 60
       - id: deployment
         uses: actions/deploy-pages@v4
