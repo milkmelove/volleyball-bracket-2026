@@ -61,9 +61,12 @@ Official finals live in `RESULTS` in `app.js` (`{ w: winner, score: '3-1' }`,
 keyed by match id, e.g. `'NEB-R1-0'`). A finished game shows a
 `Final 3-1` badge on its card and the model's pick turns green (right)
 or red (wrong); the bracket view carries a "Model so far: W–L" tally,
-overall and per round. Official results lock the bracket and are never
-cleared by Reset (that only clears your picks/results). Refresh after
-each round with:
+overall and per round, plus an "Exact H–T" chip counting exact
+set-score calls (hits of total graded finals — winners are 10-0 so
+far, exact only 5-10). A final where the model called the exact
+scoreline also gets a small EXACT marker on its card. Official results
+lock the bracket and are never cleared by Reset (that only clears your
+picks/results). Refresh after each round with:
 
 ```sh
 node tools/update-results.mjs 20261203 20261204   # print new RESULTS entries
@@ -83,8 +86,17 @@ On tournament game days (Dec 3–6, 10–13, 17, 20) the app fetches the
 same ESPN scoreboard JSON directly in the browser every 2 minutes
 while any of today's games is in progress or still to play, and a game
 that goes final renders immediately — same `Final 3-1` badge, green/red
-model grade, and updated tally — with no reload and no deploy. ESPN
-sends `Access-Control-Allow-Origin: *` on that endpoint, so the
+model grade, and updated tally — with no reload and no deploy. Games
+still playing show a live set score instead: an amber pulsing
+`LIVE 2-1 · 4th set 18-15` badge on the card (set score in card order,
+current set, and the current set's running points where the feed
+carries them — verified Dec 3 against the real feed: each team's
+per-set `linescores` hold the running points, and `competitor.score`
+holds sets won). Between sets the badge shows the set score and label
+only ("End of 2nd set", no points — the last completed set's points
+are not current). A live score is never graded and never counts toward
+either tally; it flips to the Final badge the moment the game ends.
+ESPN sends `Access-Control-Allow-Origin: *` on that endpoint, so the
 cross-origin fetch works from the GitHub Pages origin. A failed fetch
 keeps the last known state and retries on the next poll; polling pauses
 while the tab is hidden and stops once all of today's games are final

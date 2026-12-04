@@ -277,7 +277,7 @@ function matchLabel(id) {
 }
 
 function scores() {
-  let mC = 0, mT = 0, yC = 0, yT = 0;
+  let mC = 0, mT = 0, yC = 0, yT = 0, eC = 0, eT = 0;
   const byRound = {};
   ALL_IDS.forEach(function (id) {
     const gr = getResult(id);
@@ -299,6 +299,13 @@ function scores() {
     if (mp) {
       mT++; rb.mT++;
       if (mp.w === res) { mC++; rb.mC++; }
+      /* Exact set-score call: only where the result carries a score
+       * (official RESULTS + live finals). User-marked results have no
+       * score, so they never count for exact. */
+      if (gr.score && mp.score) {
+        eT++;
+        if (mp.score === gr.score) eC++;
+      }
     }
     if (userPicked || mp) {
       yT++; rb.yT++;
@@ -306,13 +313,17 @@ function scores() {
       if (yours === res) { yC++; rb.yC++; }
     }
   });
-  return { mC: mC, mT: mT, yC: yC, yT: yT, byRound: byRound };
+  return { mC: mC, mT: mT, yC: yC, yT: yT, eC: eC, eT: eT, byRound: byRound };
 }
 
 /* ---------- live results (real-time poller) ---------- */
 /* The app polls ESPN's public scoreboard in the browser, so a game that
  * goes final shows up within ~2 minutes — same green/red badge, exact
- * set score, updated tally — with no reload and no deploy. ESPN sends
+ * set score, updated tally — with no reload and no deploy. Games in
+ * progress show a live set score instead (amber LIVE badge, e.g.
+ * "LIVE 2-1 · 4th set 18-15" with the current set's points where the
+ * feed carries them) — never graded, never tallied, and it flips to
+ * the Final badge the moment the game ends. ESPN sends
  * Access-Control-Allow-Origin: * on this endpoint (verified Dec 3 via
  * the response headers), so a plain cross-origin fetch works from the
  * GitHub Pages origin; no proxy, no key. A failed fetch keeps the last
@@ -388,6 +399,10 @@ function liveSetScore(a, b) {
 /* Finals that arrived live this session. Baked-in RESULTS always wins:
  * a live entry is never stored for a match id that already has one. */
 const liveResults = {};
+/* Matches in progress right now: { id: { a, b, setLabel, pts } } with the
+ * set score in card order (parts[0] first). Session-only, never tallied,
+ * never graded; a final replaces its entry the moment it lands. */
+const liveInProgress = {};
 const live = { active: false, timer: null, lastUpdate: null, today: null, fetching: false };
 
 /* Winner resolution using only verified finals (RESULTS + live) and the
@@ -472,13 +487,21 @@ function stopLivePolling() {
 function handleLiveData(data) {
   if (!data || !Array.isArray(data.events)) { scheduleLivePoll(); return; }
   let added = 0;
+  let liveChanged = false;
+  const seenLive = {};
   let allFinal = data.events.length > 0;
   data.events.forEach(function (ev) {
     const comp = (ev.competitions || [])[0];
     if (!comp) return;
     const st = comp.status && comp.status.type;
-    if (!st || st.state !== 'post') {
-      if (st && (st.state === 'in' || st.state === 'pre')) allFinal = false;
+    if (!st) return;
+    if (st.state === 'in') {
+      allFinal = false;
+      if (handleLiveInProgress(comp, seenLive)) liveChanged = true;
+      return;
+    }
+    if (st.state !== 'post') {
+      if (st.state === 'pre') allFinal = false;
       return;
     }
     const cs = comp.competitors || [];
@@ -508,13 +531,72 @@ function handleLiveData(data) {
     const prev = liveResults[found];
     if (prev && prev.w === wName && prev.score === score) return;
     liveResults[found] = { w: wName, score: score };
+    if (liveInProgress[found]) { delete liveInProgress[found]; liveChanged = true; }
     added++;
   });
+  /* a live entry whose game is no longer listed in progress (final
+   * mapped elsewhere, feed dropped it) is stale — clear it so a dead
+   * score never lingers */
+  Object.keys(liveInProgress).forEach(function (id) {
+    if (!seenLive[id]) { delete liveInProgress[id]; liveChanged = true; }
+  });
   live.lastUpdate = new Date();
-  if (added > 0) render();
+  if (added > 0 || liveChanged) render();
   else updateLiveLine();
   if (allFinal) stopLivePolling();
   else scheduleLivePoll();
+}
+
+/* A match in progress right now: live set score, kept session-only in
+ * liveInProgress and NEVER counted toward the tally or graded — the
+ * green/red grade only ever comes from a final. Set score is stored in
+ * card order (parts[0] first) so the badge reads the same way down the
+ * card. Current-set points come from the competitors' per-set
+ * linescores (verified Dec 3 against the real feed: the endpoint
+ * carries the running points of the set in progress, e.g. 4th-set
+ * 18-15) — but only while a set is actually being played: between
+ * sets the detail reads "End of Nth Set" and the last completed set's
+ * points are not current, so no points are shown then. Returns true
+ * when the stored entry changed. */
+function handleLiveInProgress(comp, seenLive) {
+  const cs = comp.competitors || [];
+  const ca = cs[0], cb = cs[1];
+  if (!ca || !cb) return false;
+  const aName = liveAppName((ca.team || {}).shortDisplayName) || liveAppName((ca.team || {}).displayName);
+  const bName = liveAppName((cb.team || {}).shortDisplayName) || liveAppName((cb.team || {}).displayName);
+  if (!aName || !bName || aName === bName) return false;
+  let found = null;
+  for (let i = 0; i < ALL_IDS.length; i++) {
+    const id = ALL_IDS[i];
+    if (RESULTS[id] || liveResults[id]) continue; /* already final — finals path owns it */
+    const parts = offParticipants(id);
+    if (parts[0] && parts[1] && ((parts[0] === aName && parts[1] === bName) || (parts[0] === bName && parts[1] === aName))) { found = id; break; }
+  }
+  if (!found) return false;
+  const parts = offParticipants(found);
+  const byName = {};
+  byName[aName] = ca; byName[bName] = cb;
+  const compA = byName[parts[0]], compB = byName[parts[1]];
+  if (!compA || !compB) return false;
+  const setsA = compA.score != null ? +compA.score : 0;
+  const setsB = compB.score != null ? +compB.score : 0;
+  /* current set: ESPN's status.period + detail ("4th Set"); points only
+   * while that set is in progress and both sides carry a linescore for it */
+  const st = comp.status || {};
+  const detail = st.type && st.type.detail ? String(st.type.detail) : '';
+  const setLabel = detail.replace(/ set$/i, ' set');
+  let pts = null;
+  const m = /^(\d+)(?:st|nd|rd|th) set$/i.exec(detail.trim());
+  if (m && st.period === +m[1]) {
+    const la = (compA.linescores || [])[st.period - 1];
+    const lb = (compB.linescores || [])[st.period - 1];
+    if (la && lb && la.value != null && lb.value != null) pts = la.value + '-' + lb.value;
+  }
+  seenLive[found] = true;
+  const prev = liveInProgress[found];
+  if (prev && prev.a === setsA && prev.b === setsB && prev.setLabel === setLabel && prev.pts === pts) return false;
+  liveInProgress[found] = { a: setsA, b: setsB, setLabel: setLabel, pts: pts };
+  return true;
 }
 
 function pollLive() {
@@ -606,6 +688,15 @@ function matchCardHTML(id) {
     const ok = graded && mp.w === gr.w;
     head += '<span class="result-badge' + (graded ? (ok ? ' ok' : ' miss') : '') + '">Final'
       + (gr.score ? ' ' + esc(gr.score) : '') + '</span>';
+    /* exact set-score call: the model named this exact scoreline */
+    if (mp && gr.score && mp.score === gr.score) head += '<span class="exact-badge" title="Model called the exact set score">EXACT</span>';
+  } else {
+    /* in progress right now: live set score, never graded, never tallied */
+    const lv = liveInProgress[id];
+    if (lv) {
+      head += '<span class="live-badge"><span class="live-dot"></span>LIVE ' + esc(lv.a) + '-' + esc(lv.b)
+        + ' · ' + esc(lv.setLabel) + (lv.pts ? ' ' + esc(lv.pts) : '') + '</span>';
+    }
   }
   head += '</div>';
   let body = '';
@@ -633,6 +724,14 @@ function matchCardHTML(id) {
       + (mp ? (ok ? '<span class="good">Model got it right.</span>' : '<span class="bad">Model missed this one.</span>') : 'No model call to grade.')
       + (gr.official ? ' <span class="muted-note">(official final)</span>' : gr.live ? ' <span class="muted-note">(live — just finished)</span>' : ' <span class="muted-note">(marked by you)</span>') + '</div>';
   }
+  if (!gr && !tbd) {
+    const lv = liveInProgress[id];
+    if (lv) {
+      const leader = lv.a > lv.b ? parts[0] : lv.b > lv.a ? parts[1] : null;
+      detail += '<div><b>Live:</b> ' + (leader ? esc(leader) + ' leads ' : 'Tied ') + esc(lv.a) + '–' + esc(lv.b)
+        + ' in sets, ' + esc(lv.setLabel) + (lv.pts ? ' (' + esc(lv.pts) + ')' : '') + '.</div>';
+    }
+  }
   const foot = '<div class="match-foot">'
     + '<button type="button" class="mini-btn" data-act="detail" data-id="' + id + '">Details</button>'
     + (state.picks[id] ? '<button type="button" class="mini-btn" data-act="model" data-id="' + id + '">↺ Model pick</button>' : '')
@@ -657,7 +756,8 @@ function modelTallyHTML() {
     });
     if (t > 0) chips += '<span class="tally-chip">' + pair[0] + ' ' + c + '–' + (t - c) + '</span>';
   });
-  return '<div class="model-tally"><b>Model so far: ' + s.mC + '–' + (s.mT - s.mC) + '</b>' + chips + '</div>' + liveLineHTML();
+  return '<div class="model-tally"><b>Model so far: ' + s.mC + '–' + (s.mT - s.mC) + '</b>' + chips
+    + '<span class="tally-chip" title="Exact set-score calls: hits of total graded finals">Exact ' + s.eC + '–' + s.eT + '</span></div>' + liveLineHTML();
 }
 
 function renderBracket() {
