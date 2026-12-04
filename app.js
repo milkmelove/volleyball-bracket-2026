@@ -136,15 +136,21 @@ const REGION_WIN = { NEB: ['Nebraska', 95.2], PITT: ['Pitt', 68.0], UK: ['Kentuc
  * lock the bracket and grade the model; the Reset button only clears YOUR
  * picks/results (localStorage), never these. */
 const RESULTS = {
+  'NEB-R1-0': { w: 'Nebraska', score: '3-0' },
   'NEB-R1-1': { w: 'Miami (FL)', score: '3-0' },
+  'NEB-R1-5': { w: 'Missouri', score: '3-0' },
   'PITT-R1-0': { w: 'Pitt', score: '3-0' },
   'PITT-R1-1': { w: 'Michigan State', score: '3-1' },
   'PITT-R1-5': { w: 'Texas A&M', score: '3-0' },
   'UK-R1-0': { w: 'Kentucky', score: '3-0' },
   'UK-R1-1': { w: 'Washington', score: '3-0' },
   'UK-R1-6': { w: 'Creighton', score: '3-1' },
+  'UK-R1-7': { w: 'Wisconsin', score: '3-0' },
+  'LOU-R1-0': { w: 'Louisville', score: '3-1' },
   'LOU-R1-1': { w: 'Marquette', score: '3-0' },
   'LOU-R1-2': { w: 'North Carolina', score: '3-2' },
+  'LOU-R1-3': { w: 'Tennessee', score: '3-0' },
+  'LOU-R1-4': { w: 'Arizona State', score: '3-1' },
   'LOU-R1-5': { w: 'UCLA', score: '3-1' },
 };
 
