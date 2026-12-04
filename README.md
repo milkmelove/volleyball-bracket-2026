@@ -93,16 +93,15 @@ bracket the same way official ones do, and a baked-in `RESULTS` entry
 always wins if the two ever disagree. A "Live · updated H:MM ET" line
 sits under the tally while polling is active.
 
-**Known issue (verified Dec 3):** `tools/update-results.mjs` reads
+**Fixed Dec 3:** `tools/update-results.mjs` used to read
 `team.displayName` ("Miami Hurricanes"), which matches neither its
 alias table nor the app's team names — run against Dec 3 it mapped 0
-of the 5 finals, all warnings. The in-browser poller reads
-`shortDisplayName` first ("Miami", "Wright St", "S Dakota St") with
-the short-form aliases, which maps 55 of the 56 teams seen; until the
-script is fixed the same way, the twice-daily crons will not bake
-finals in and the app leans on the live poller. The cron schedule
-itself (morning report + night silent refresh) is still the right
-backstop — it just needs the script fix to do its job.
+of the 5 finals, all warnings. It now extracts the alias table from
+app.js (`LIVE_ALIASES`, the same table the in-browser poller uses) and
+reads `shortDisplayName` first ("Miami", "Wright St", "S Dakota St"),
+falling back to `displayName` — verified Dec 3: 5 of 5 finals mapped
+with the right winner and set score, and the twice-daily crons now bake
+finals in as they land.
 
 ## Run locally / verify rendering
 

@@ -136,6 +136,11 @@ const REGION_WIN = { NEB: ['Nebraska', 95.2], PITT: ['Pitt', 68.0], UK: ['Kentuc
  * lock the bracket and grade the model; the Reset button only clears YOUR
  * picks/results (localStorage), never these. */
 const RESULTS = {
+  'NEB-R1-1': { w: 'Miami (FL)', score: '3-0' },
+  'PITT-R1-1': { w: 'Michigan State', score: '3-1' },
+  'UK-R1-1': { w: 'Washington', score: '3-0' },
+  'LOU-R1-1': { w: 'Marquette', score: '3-0' },
+  'LOU-R1-2': { w: 'North Carolina', score: '3-2' },
 };
 
 const UPSET_WATCH = [
@@ -321,8 +326,10 @@ const GAME_DAYS = { '20261203': 1, '20261204': 1, '20261205': 1, '20261206': 1, 
  * ("Miami Hurricanes"), which matches nothing; the short form
  * ("Miami", "Wright St", "S Dakota St") is what maps. Verified Dec 3:
  * shortDisplayName maps 55 of 56 real teams seen; the 9 misses below
- * are the short-form aliases. (The update script still reads
- * displayName and maps 0 of 5 Dec 3 finals — see README.) */
+ * are the short-form aliases. (tools/update-results.mjs extracts this
+ * same table from app.js and resolves shortDisplayName first, so the
+ * script and the poller share one mapping — verified Dec 3: 5 of 5
+ * finals mapped.) */
 const LIVE_ALIASES = {
   'pittsburgh': 'Pitt',
   'southeast missouri state': 'SE Missouri St.',

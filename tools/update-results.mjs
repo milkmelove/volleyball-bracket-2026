@@ -11,9 +11,12 @@
  *   site.api.espn.com/apis/site/v2/sports/volleyball/womens-college/scoreboard
  * and keeps events whose status is final. The winner and set score come
  * from the per-set linescores (3-0 / 3-1 / 3-2 from the winner's side).
- * Teams are matched to bracket display names (aliases below), then to a
- * match id by walking the bracket the same way app.js does — so upsets
- * still map to the right R2/S16/E8/SF/F slot.
+ * Teams are matched to bracket display names. The alias table is read
+ * from app.js (LIVE_ALIASES) — the same table the in-browser live poller
+ * uses — so the two can never drift apart. ESPN's displayName carries
+ * the mascot ("Miami Hurricanes"), which matches nothing, so names are
+ * resolved from shortDisplayName first ("Miami", "Wright St",
+ * "S Dakota St"), falling back to displayName.
  *
  * It never guesses: a completed game it cannot map (unknown team name,
  * or a matchup the bracket logic cannot place) is printed as a WARNING
@@ -30,22 +33,6 @@ const API = 'https://site.api.espn.com/apis/site/v2/sports/volleyball/womens-col
 
 const REGIONS = ['NEB', 'PITT', 'UK', 'LOU'];
 const ROUND_ORDER = ['R1', 'R2', 'S16', 'E8', 'SF1', 'SF2', 'F'];
-
-/* ESPN display name (normalized) -> app display name. Everything else is
- * matched by normalized exact name. */
-const ALIASES = {
-  'pittsburgh': 'Pitt',
-  'southeast missouri state': 'SE Missouri St.',
-  'fairleigh dickinson': 'FDU',
-  'miami': 'Miami (FL)',
-  'miami fla': 'Miami (FL)',
-  'miami florida': 'Miami (FL)',
-  'coppin state': 'Coppin St.',
-  'south dakota state': 'South Dakota St.',
-  'wright state': 'Wright St.',
-  'loyola marymount': 'LMU',
-  'uiw': 'Incarnate Word',
-};
 
 function norm(name) {
   return String(name).toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9 ]/g, ' ')
@@ -66,6 +53,9 @@ const S16 = extractConst(js, 'S16');
 const E8 = extractConst(js, 'E8');
 const H2H = extractConst(js, 'H2H');
 const RESULTS = extractConst(js, 'RESULTS');
+/* Alias table shared with the in-browser live poller (app.js LIVE_ALIASES)
+ * — extracted, not copied, so the script and the poller can never drift. */
+const ALIASES = extractConst(js, 'LIVE_ALIASES');
 
 const ALL_IDS = [];
 for (const r of REGIONS) {
@@ -125,6 +115,7 @@ const APP_TEAMS = new Set();
 for (const r of REGIONS) for (const m of R1[r]) { APP_TEAMS.add(m[0]); APP_TEAMS.add(m[2]); }
 
 function appName(espnName) {
+  if (!espnName) return null;
   const n = norm(espnName);
   if (ALIASES[n]) return ALIASES[n];
   for (const t of APP_TEAMS) if (norm(t) === n) return t;
@@ -195,8 +186,11 @@ for (const date of dates) {
     }
     const loseComp = winComp === ca ? cb : ca;
     if (!winComp) { warnings.push(date + ': completed game with no winner flag: ' + (ca.team && ca.team.displayName) + ' vs ' + (cb.team && cb.team.displayName)); continue; }
-    const wName = appName(winComp.team.displayName || winComp.team.shortDisplayName);
-    const lName = appName(loseComp.team.displayName || loseComp.team.shortDisplayName);
+    /* Prefer shortDisplayName: displayName carries the mascot
+     * ("Miami Hurricanes") and matches nothing. Same order as the
+     * in-browser live poller (app.js). */
+    const wName = appName(winComp.team.shortDisplayName) || appName(winComp.team.displayName);
+    const lName = appName(loseComp.team.shortDisplayName) || appName(loseComp.team.displayName);
     if (!wName || !lName) {
       warnings.push(date + ': cannot map team name(s): ' + (winComp.team.displayName) + ' vs ' + (loseComp.team.displayName));
       continue;
