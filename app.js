@@ -156,6 +156,86 @@ const RESULTS = {
   'LOU-R1-5': { w: 'UCLA', score: '3-1' },
 };
 
+/* Game date + time per match (ET), from the official NCAA schedule
+ * (NCAA.com bracket, Wikipedia tournament schedule, host-school listings).
+ * R1/R2 times are all published and verified; S16/E8 day assignments are
+ * announced by the NCAA after the second round, so those show the published
+ * round window with time TBD — never a guessed time. SF2 starts 30 minutes
+ * after SF1 ends (published TV schedule), shown as such. */
+const SCHEDULE = {
+  /* Round 1 — Thu Dec 3 (18 finals, already in RESULTS) */
+  'NEB-R1-0': ['Thu Dec 3', '8:00 PM'],
+  'NEB-R1-1': ['Thu Dec 3', '5:30 PM'],
+  'NEB-R1-4': ['Thu Dec 3', '10:00 PM'],
+  'NEB-R1-5': ['Thu Dec 3', '7:00 PM'],
+  'PITT-R1-0': ['Thu Dec 3', '7:00 PM'],
+  'PITT-R1-1': ['Thu Dec 3', '4:00 PM'],
+  'PITT-R1-4': ['Thu Dec 3', '9:00 PM'],
+  'PITT-R1-5': ['Thu Dec 3', '6:00 PM'],
+  'UK-R1-0': ['Thu Dec 3', '7:00 PM'],
+  'UK-R1-1': ['Thu Dec 3', '4:00 PM'],
+  'UK-R1-6': ['Thu Dec 3', '5:00 PM'],
+  'UK-R1-7': ['Thu Dec 3', '7:30 PM'],
+  'LOU-R1-0': ['Thu Dec 3', '7:00 PM'],
+  'LOU-R1-1': ['Thu Dec 3', '4:00 PM'],
+  'LOU-R1-2': ['Thu Dec 3', '4:30 PM'],
+  'LOU-R1-3': ['Thu Dec 3', '7:00 PM'],
+  'LOU-R1-4': ['Thu Dec 3', '8:00 PM'],
+  'LOU-R1-5': ['Thu Dec 3', '6:00 PM'],
+  /* Round 1 — Fri Dec 4 (14 matches; times from the verified Friday screen) */
+  'NEB-R1-2': ['Fri Dec 4', '5:30 PM'],
+  'NEB-R1-3': ['Fri Dec 4', '8:00 PM'],
+  'NEB-R1-6': ['Fri Dec 4', '5:00 PM'],
+  'NEB-R1-7': ['Fri Dec 4', '7:30 PM'],
+  'PITT-R1-2': ['Fri Dec 4', '5:00 PM'],
+  'PITT-R1-3': ['Fri Dec 4', '7:30 PM'],
+  'PITT-R1-6': ['Fri Dec 4', '4:30 PM'],
+  'PITT-R1-7': ['Fri Dec 4', '7:00 PM'],
+  'UK-R1-2': ['Fri Dec 4', '4:30 PM'],
+  'UK-R1-3': ['Fri Dec 4', '7:00 PM'],
+  'UK-R1-4': ['Fri Dec 4', '8:00 PM'],
+  'UK-R1-5': ['Fri Dec 4', '5:00 PM'],
+  'LOU-R1-6': ['Fri Dec 4', '5:00 PM'],
+  'LOU-R1-7': ['Fri Dec 4', '8:00 PM'],
+  /* Round 2 — Fri Dec 4 (9 matches) */
+  'NEB-R2-0': ['Fri Dec 4', '8:00 PM'],
+  'NEB-R2-2': ['Fri Dec 4', '9:00 PM'],
+  'PITT-R2-0': ['Fri Dec 4', '7:00 PM'],
+  'PITT-R2-2': ['Fri Dec 4', '9:00 PM'],
+  'UK-R2-0': ['Fri Dec 4', '7:00 PM'],
+  'UK-R2-3': ['Fri Dec 4', '8:00 PM'],
+  'LOU-R2-0': ['Fri Dec 4', '7:00 PM'],
+  'LOU-R2-1': ['Fri Dec 4', '6:30 PM'],
+  'LOU-R2-2': ['Fri Dec 4', '8:00 PM'],
+  /* Round 2 — Sat Dec 5 (7 matches; times from rallyandroar NCAA schedule) */
+  'NEB-R2-1': ['Sat Dec 5', '8:00 PM'],
+  'NEB-R2-3': ['Sat Dec 5', '6:30 PM'],
+  'PITT-R2-1': ['Sat Dec 5', '7:00 PM'],
+  'PITT-R2-3': ['Sat Dec 5', '7:00 PM'],
+  'UK-R2-1': ['Sat Dec 5', '5:00 PM'],
+  'UK-R2-2': ['Sat Dec 5', '5:00 PM'],
+  'LOU-R2-3': ['Sat Dec 5', '8:00 PM'],
+  /* Sweet 16 / Elite 8 — day assignments announced after Round 2 (Dec 6);
+   * published windows only, time TBD. Lincoln is listed Dec 10/Dec 12 on
+   * ticket sites, but the NCAA has not confirmed per-region days yet. */
+  'NEB-S16-0': ['Dec 10–11', null],
+  'NEB-S16-1': ['Dec 10–11', null],
+  'PITT-S16-0': ['Dec 10–11', null],
+  'PITT-S16-1': ['Dec 10–11', null],
+  'UK-S16-0': ['Dec 10–11', null],
+  'UK-S16-1': ['Dec 10–11', null],
+  'LOU-S16-0': ['Dec 10–11', null],
+  'LOU-S16-1': ['Dec 10–11', null],
+  'NEB-E8-0': ['Dec 12–13', null],
+  'PITT-E8-0': ['Dec 12–13', null],
+  'UK-E8-0': ['Dec 12–13', null],
+  'LOU-E8-0': ['Dec 12–13', null],
+  /* Final Four — Alamodome, San Antonio */
+  'SF1': ['Thu Dec 17', '6:30 PM'],
+  'SF2': ['Thu Dec 17', 'after SF1'],
+  'F': ['Sun Dec 20', '3:30 PM'],
+};
+
 const UPSET_WATCH = [
   { round: 'Sweet 16', text: 'Florida over BYU', pct: 51.1 },
   { round: 'Sweet 16', text: 'Penn State over Oregon', pct: 52.6 },
@@ -682,6 +762,14 @@ function teamRowHTML(id, team, parts, mp, winner, gr) {
     + '<span class="marks">' + marks + '</span></button>';
 }
 
+function matchWhenHTML(id) {
+  const s = SCHEDULE[id];
+  if (!s) return '';
+  const time = s[1] == null ? 'time TBD'
+    : (s[1].indexOf('after') === 0 ? s[1] + ' ends' : s[1] + ' ET');
+  return '<div class="match-when">' + esc(s[0]) + ' · ' + esc(time) + '</div>';
+}
+
 function matchCardHTML(id) {
   const parts = participants(id);
   const mp = modelPick(id, parts);
@@ -689,6 +777,7 @@ function matchCardHTML(id) {
   const label = matchLabel(id);
   const tbd = !parts[0] || !parts[1];
   const gr = getResult(id);
+  const whenHTML = matchWhenHTML(id);
   let head = '<div class="match-tag"><span>' + esc(label) + '</span>';
   if (mp) head += '<span class="model-pct">MODEL ' + esc(mp.pct) + '</span>';
   if (gr) {
@@ -744,7 +833,7 @@ function matchCardHTML(id) {
     + '<button type="button" class="mini-btn" data-act="detail" data-id="' + id + '">Details</button>'
     + (state.picks[id] ? '<button type="button" class="mini-btn" data-act="model" data-id="' + id + '">↺ Model pick</button>' : '')
     + '</div>';
-  return '<div class="match' + (winner ? ' decided' : '') + '" data-match="' + id + '">' + head + body
+  return '<div class="match' + (winner ? ' decided' : '') + '" data-match="' + id + '">' + head + whenHTML + body
     + '<div class="match-detail" id="' + detailId + '" hidden>' + detail + '</div>' + foot + '</div>';
 }
 

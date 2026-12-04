@@ -167,6 +167,12 @@ main { max-width: 1100px; margin: 0 auto; padding: 12px 12px 24px; }
 .match-detail .bad { color: var(--red); font-weight: 700; }
 .match-detail .muted-note { color: var(--muted2); font-size: 11px; }
 
+/* game date + time line on every match card */
+.match-when {
+  font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  color: var(--muted); padding: 0 4px 5px;
+}
+
 /* result badge on a finished match card */
 .result-badge {
   flex: none; font-size: 10.5px; font-weight: 800; letter-spacing: .03em;

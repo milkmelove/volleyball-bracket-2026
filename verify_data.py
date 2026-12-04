@@ -243,6 +243,29 @@ note(f"total matches in app data: {total} (expect 63)")
 if total != 63:
     err(f"total match count {total} != 63")
 
+# 7. SCHEDULE coverage: every match id has a date/time entry, and every
+# R1/R2 entry has a real (non-null) clock time. Later rounds may be TBD.
+sched_m = re.search(r"const SCHEDULE = \{(.*?)\n\};", js, re.S)
+assert sched_m, "no SCHEDULE block in app.js"
+sched = {}
+for m in re.finditer(r"'([^']+)': \['([^']+)', ('[^']+'|null)\]", sched_m.group(1)):
+    sched[m.group(1)] = (m.group(2), None if m.group(3) == "null" else m.group(3)[1:-1])
+all_ids = []
+for rid in ("NEB", "PITT", "UK", "LOU"):
+    all_ids += [f"{rid}-R1-{i}" for i in range(8)]
+    all_ids += [f"{rid}-R2-{i}" for i in range(4)]
+    all_ids += [f"{rid}-S16-{i}" for i in range(2)]
+    all_ids.append(f"{rid}-E8-0")
+all_ids += ["SF1", "SF2", "F"]
+note(f"SCHEDULE entries: {len(sched)} (expect 63)")
+if len(sched) != 63:
+    err(f"SCHEDULE has {len(sched)} entries != 63")
+for mid in all_ids:
+    if mid not in sched:
+        err(f"SCHEDULE missing {mid}")
+    elif ("-R1-" in mid or "-R2-" in mid) and sched[mid][1] is None:
+        err(f"SCHEDULE {mid}: R1/R2 entry has no clock time")
+
 print("NOTES:")
 for n in notes: print(" -", n)
 if errors:
