@@ -171,6 +171,7 @@ const RESULTS = {
   'NEB-R2-0': { w: 'Nebraska', score: '3-0' },
   'NEB-R2-2': { w: 'Oregon', score: '3-0' },
   'PITT-R2-0': { w: 'Pitt', score: '3-0' },
+  'PITT-R2-2': { w: 'BYU', score: '3-2' },
   'UK-R2-0': { w: 'Kentucky', score: '3-0' },
   'UK-R2-3': { w: 'Wisconsin', score: '3-2' },
   'LOU-R2-0': { w: 'Louisville', score: '3-0' },
