@@ -60,7 +60,7 @@ const R2 = {
     ['Nebraska', 'Miami (FL)', 99.4, '3-0', 85.6, false],
     ['Texas', 'TCU', 60.7, '3-1', 25.3, true],
     ['Oregon', 'Missouri', 66.6, '3-1', 28.3, false],
-    ['Penn State', 'Western Kentucky', 71.4, '3-1', 30.3, false],
+    ['Penn State', 'Yale', 88.7, '3-0', 40.5, false],
   ],
   PITT: [
     ['Pitt', 'Michigan State', 95.1, '3-0', 57.5, false],
@@ -70,7 +70,7 @@ const R2 = {
   ],
   UK: [
     ['Kentucky', 'Washington', 90.1, '3-0', 43.4, false],
-    ['Purdue', 'Baylor', 63.2, '3-1', 26.8, false],
+    ['Purdue', 'Eastern Kentucky', 88.7, '3-0', 40.4, false],
     ['Vanderbilt', 'Indiana', 57.2, '3-1', 23.5, true],
     ['Wisconsin', 'Creighton', 80.6, '3-1', 32.6, true],
   ],
@@ -232,11 +232,11 @@ const SCHEDULE = {
   'LOU-R2-2': ['Fri Dec 4', '8:00 PM'],
   /* Round 2 — Sat Dec 5 (7 matches; times from rallyandroar NCAA schedule) */
   'NEB-R2-1': ['Sat Dec 5', '8:00 PM'],
-  'NEB-R2-3': ['Sat Dec 5', '6:30 PM'],
+  'NEB-R2-3': ['Sat Dec 5', '6:00 PM'],
   'PITT-R2-1': ['Sat Dec 5', '7:00 PM'],
   'PITT-R2-3': ['Sat Dec 5', '7:00 PM'],
   'UK-R2-1': ['Sat Dec 5', '5:00 PM'],
-  'UK-R2-2': ['Sat Dec 5', '5:00 PM'],
+  'UK-R2-2': ['Sat Dec 5', '8:00 PM'],
   'LOU-R2-3': ['Sat Dec 5', '8:00 PM'],
   /* Sweet 16 / Elite 8 — day assignments announced after Round 2 (Dec 6);
    * published windows only, time TBD. Lincoln is listed Dec 10/Dec 12 on
