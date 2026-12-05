@@ -410,12 +410,13 @@ function scores() {
     if (mp) {
       mT++; rb.mT++;
       if (mp.w === res) { mC++; rb.mC++; }
-      /* Exact set-score call: only where the result carries a score
-       * (official RESULTS + live finals). User-marked results have no
-       * score, so they never count for exact. */
+      /* Exact set-score call: the model named the winner AND the exact
+       * scoreline (a matching score with the wrong winner is not exact).
+       * Only where the result carries a score (official RESULTS + live
+       * finals). User-marked results have no score, so they never count. */
       if (gr.score && mp.score) {
         eT++;
-        if (mp.score === gr.score) eC++;
+        if (mp.w === res && mp.score === gr.score) eC++;
       }
     }
     if (userPicked || mp) {
@@ -808,8 +809,8 @@ function matchCardHTML(id) {
     const ok = graded && mp.w === gr.w;
     head += '<span class="result-badge' + (graded ? (ok ? ' ok' : ' miss') : '') + '">Final'
       + (gr.score ? ' ' + esc(gr.score) : '') + '</span>';
-    /* exact set-score call: the model named this exact scoreline */
-    if (mp && gr.score && mp.score === gr.score) head += '<span class="exact-badge" title="Model called the exact set score">EXACT</span>';
+    /* exact set-score call: the model named the winner and the scoreline */
+    if (mp && gr.score && mp.w === gr.w && mp.score === gr.score) head += '<span class="exact-badge" title="Model called the exact set score">EXACT</span>';
   } else {
     /* in progress right now: live set score, never graded, never tallied */
     const lv = liveInProgress[id];
