@@ -9,8 +9,9 @@ Tournament, with the Volleyball Ratings model picks pre-filled.
 
 - **Bracket view** — all four regionals, tap a team to advance it. Model
   picks (win % + set-score call) are pre-filled in gold; your picks flow
-  into the next round. If your early pick changes a later matchup so the
-  model never priced it, the app says so instead of inventing a number.
+  into the next round. If an upset or your pick changes a later matchup,
+  that pairing is priced from the implied team strengths, so every slot
+  always has model odds.
 - **Final Four view** — semifinals (Thu Dec 17) and championship
   (Sun Dec 20, 3:30 p.m. ET, ABC, Alamodome, San Antonio), plus the
   model champion card.
@@ -45,8 +46,10 @@ Pitt-region and Kentucky-region vs Louisville-region. The real bracket
 pairs **Nebraska-reg vs Louisville-reg** and **Kentucky-reg vs Pitt-reg**
 (overall seeds 1v4 and 2v3). This app uses the real pairing. Semifinal
 and final win % shown are the model's head-to-head numbers for that exact
-matchup, wherever the file priced it. The file never priced Kentucky vs
-Pitt directly, so Semifinal 2 has no model pick — it's your call.
+matchup, wherever the file priced it. Every alternate pairing is priced
+from the team strengths implied by the 63 priced matchups (solving their
+win % as logistic strength differences reproduces each priced matchup),
+so whichever team advances in any slot has model odds and a set-score call.
 
 ## Model caveats
 

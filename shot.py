@@ -2,7 +2,7 @@
 """Render + interaction-test the volleyball bracket app.
 Uses ~/workspace/booktok/render/venv (playwright, chromium headless shell).
 Screenshots: mobile 390x844 (all 4 views + interactions) and desktop 1280x900.
-Also asserts: model champion shown, SF2 has no model pick, tapping a team
+Also asserts: model champion shown, SF2 has a model pick, tapping a team
 advances it, results mode grades the model.
 """
 import os
@@ -51,7 +51,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     r2col = pg.locator(".round-col").nth(1)
     check("upset pick flows to R2 (Hawaii in R2)", "Hawaii" in r2col.inner_text())
-    check("off-model R2 shows no model tag", r2col.locator(".match").nth(2).locator(".tag-model").count() == 0)
+    check("off-model R2 still shows model odds", r2col.locator(".match").nth(2).locator(".tag-model").count() == 1)
     pg.screenshot(path=os.path.join(OUT, "mobile-bracket-upset.png"))
     # reset state (the upset broke the model chain to the Final Four), then FF checks
     pg.evaluate("localStorage.clear()")
@@ -62,7 +62,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     check("model champion card shows Nebraska", "Nebraska" in pg.locator(".champion-card").inner_text())
     sf2 = pg.locator(".ff-grid .match").nth(1)
-    check("SF2 has no model pick", sf2.locator(".tag-model").count() == 0 and sf2.locator(".model-pct").count() == 0)
+    check("SF2 has model pick", sf2.locator(".tag-model").count() == 1 and sf2.locator(".model-pct").count() == 1)
     sf1 = pg.locator(".ff-grid .match").nth(0)
     check("SF1 has model pick", sf1.locator(".tag-model").count() == 1 and sf1.locator(".model-pct").count() == 1)
     ff_text = pg.inner_text("main")

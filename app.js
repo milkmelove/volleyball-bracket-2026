@@ -115,6 +115,59 @@ const H2H = {
   'Kentucky|Louisville': { w: 'Louisville', pct: 54.9, score: '3-1', exact: 22.3 },
 };
 
+/* Team strengths implied by every matchup the projection file priced.
+ * The 63 priced pairings connect all 64 teams, so solving their win %
+ * as logistic(strength difference) reproduces each priced matchup and
+ * also prices every alternate pairing if the other team advances.
+ * Round-1 prices shown as >=99.5% are treated as 99.5% for this solve. */
+const TEAM_STRENGTH = {
+  'Nebraska': 4.0329, 'Pitt': 3.4182, 'Louisville': 2.8802, 'Kentucky': 2.6836,
+  'Florida': 2.2710, 'BYU': 2.2270, 'Wisconsin': 2.0995, 'Arizona State': 2.0566,
+  'Tennessee': 1.9108, 'SMU': 1.8963, 'Purdue': 1.5850, 'Texas A&M': 1.4961,
+  'Minnesota': 1.4905, 'Kansas': 1.3663, 'Stanford': 1.2457, 'Vanderbilt': 1.1049,
+  'North Carolina': 0.9060, 'Illinois': 0.8864, 'UCLA': 0.8707, 'Colorado State': 0.8227,
+  'Indiana': 0.8149, 'San Diego': 0.6765, 'Creighton': 0.6753, 'Penn State': 0.6234,
+  'Baylor': 0.6178, 'Texas': 0.5568, 'Oregon': 0.5193, 'Washington': 0.4752,
+  'Michigan State': 0.4525, 'Colorado': 0.4180, 'Georgia': 0.2248, 'TCU': 0.1221,
+  'Georgia Southern': 0.1094, 'Marquette': 0.0363, 'Ball State': -0.1155, 'Missouri': -0.1709,
+  'Cal Poly': -0.2668, 'Hawaii': -0.2830, 'Wright State': -0.3831, 'Dayton': -0.4428,
+  'Eastern Kentucky': -0.4755, 'Tulsa': -0.4826, 'LMU': -0.5347, 'Pepperdine': -0.5633,
+  'Toledo': -0.6666, 'Western Kentucky': -0.7016, 'Utah Tech': -0.9774, 'Bowling Green': -1.0730,
+  'Miami (FL)': -1.0771, 'FDU': -1.2604, 'Yale': -1.4371, 'American': -1.4936,
+  'Lipscomb': -1.4988, 'Coppin St.': -1.8751, 'South Dakota St.': -1.9676, 'Belmont': -2.0732,
+  'SE Missouri St.': -2.4131, 'Furman': -2.6097, 'Towson': -2.7609, 'Florida A&M': -3.0223,
+  'Winthrop': -3.0440, 'New Hampshire': -3.1938, 'Incarnate Word': -3.2137, 'Fairfield': -3.4957,
+};
+
+/* Exact-score % as a function of win %, interpolated from the priced
+ * matchups (their exact % is a smooth function of win %). */
+const EXACT_CURVE = [
+  [50, 21.5], [53.1, 21.6], [54, 21.8], [57.2, 23.5], [60.7, 25.3],
+  [64.9, 27.6], [70.9, 30.1], [76, 31.8], [80.6, 32.6], [86.4, 36.5],
+  [87.3, 37.9], [88.7, 40.5], [91, 45.3], [94.5, 55.3], [97, 65.9],
+  [98.4, 75.1], [99.4, 85.6], [99.9, 95],
+];
+function derivedExact(pct) {
+  for (let i = 1; i < EXACT_CURVE.length; i++) {
+    if (pct <= EXACT_CURVE[i][0]) {
+      const a = EXACT_CURVE[i - 1], b = EXACT_CURVE[i];
+      return a[1] + (b[1] - a[1]) * (pct - a[0]) / (b[0] - a[0]);
+    }
+  }
+  return 95;
+}
+function derivedMatchup(parts) {
+  const a = TEAM_STRENGTH[parts[0]], b = TEAM_STRENGTH[parts[1]];
+  if (a == null || b == null) return null;
+  const diff = a - b;
+  const pctA = 100 / (1 + Math.exp(-diff));
+  const w = diff >= 0 ? parts[0] : parts[1];
+  const pct = Math.max(pctA, 100 - pctA);
+  const score = pct < 53.5 ? '3-2' : (pct < 83.5 ? '3-1' : '3-0');
+  return { w: w, pct: pct.toFixed(1) + '%', pctNum: pct, score: score,
+    exact: derivedExact(pct), close: pct < 65, derived: true };
+}
+
 const REGIONS = [
   { id: 'NEB', name: 'Nebraska', full: 'Nebraska Regional', pos: 'Top Left', host: 'Lincoln, Neb.', overall: 1, record: '31-0' },
   { id: 'PITT', name: 'Pittsburgh', full: 'Pittsburgh Regional', pos: '', host: 'Pittsburgh, Pa.', overall: 2, record: '29-1' },
@@ -338,13 +391,13 @@ function modelPick(id, parts) {
     if (row && parts.indexOf(row[0]) !== -1 && parts.indexOf(row[1]) !== -1) {
       return { w: row[0], pct: row[2].toFixed(1) + '%', pctNum: row[2], score: row[3], exact: row[4], close: row[5] };
     }
-    return null;
+    return derivedMatchup(parts);
   }
   if (id === 'SF1' || id === 'SF2' || id === 'F') {
     const key = parts.slice().sort().join('|');
     const h = H2H[key];
     if (h) return { w: h.w, pct: h.pct.toFixed(1) + '%', pctNum: h.pct, score: h.score, exact: h.exact, close: false, h2h: true };
-    return null;
+    return derivedMatchup(parts);
   }
   return null;
 }
@@ -833,7 +886,8 @@ function matchCardHTML(id) {
   if (mp) {
     detail += '<div><b>Model:</b> ' + esc(mp.w) + ' wins ' + esc(mp.score)
       + ' (' + esc(mp.pct) + ' to win; ' + mp.exact.toFixed(1) + '% for that exact score)'
-      + (mp.h2h ? ' — head-to-head number from the projection file.' : '') + '</div>';
+      + (mp.h2h ? ' — head-to-head number from the projection file.'
+        : mp.derived ? ' — alternate-matchup price from the team strengths implied by the projection file.' : '') + '</div>';
     if (mp.fairML) detail += '<div><b>Fair ML (pre-odds):</b> ' + esc(mp.fairML) + ' on ' + esc(mp.w) + '.</div>';
     if (mp.close) detail += '<div class="warn">Close — top two scorelines within 8 pts; the scoreline is least certain here.</div>';
   } else if (!tbd) {
@@ -925,7 +979,7 @@ function renderFinalFour() {
     html += '<div class="champion-card"><h3>Model champion</h3><div class="champ-name">Nebraska</div>'
       + '<p>60.2% title odds — beats Louisville 3-1 in the model&rsquo;s final (76.0% to win the match). Pick your own semifinal winners above and the champion updates.</p></div>';
   }
-  html += '<div class="note-box"><b>About the semifinal pairing:</b> the projection file assumed Nebraska-region vs Pitt-region and Kentucky-region vs Louisville-region. The real bracket pairs <b>Nebraska-reg vs Louisville-reg</b> and <b>Kentucky-reg vs Pitt-reg</b>. The file never priced Kentucky vs Pitt directly, so Semifinal 2 has no model pick — it&rsquo;s your call. Win % shown on the other Final Four matches are the model&rsquo;s head-to-head numbers for those exact matchups.</div>';
+  html += '<div class="note-box"><b>About the semifinal pairing:</b> the projection file assumed Nebraska-region vs Pitt-region and Kentucky-region vs Louisville-region. The real bracket pairs <b>Nebraska-reg vs Louisville-reg</b> and <b>Kentucky-reg vs Pitt-reg</b>. Matchups the file priced directly keep its exact numbers; any other pairing is priced from the team strengths implied by those matchups, so every possible advancing team has model odds.</div>';
   return html;
 }
 
