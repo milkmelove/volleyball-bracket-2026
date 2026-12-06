@@ -222,14 +222,21 @@ const RESULTS = {
   'LOU-R1-6': { w: 'Illinois', score: '3-0' },
   'LOU-R1-7': { w: 'SMU', score: '3-0' },
   'NEB-R2-0': { w: 'Nebraska', score: '3-0' },
+  'NEB-R2-1': { w: 'Texas', score: '3-1' },
   'NEB-R2-2': { w: 'Oregon', score: '3-0' },
+  'NEB-R2-3': { w: 'Penn State', score: '3-0' },
   'PITT-R2-0': { w: 'Pitt', score: '3-0' },
+  'PITT-R2-1': { w: 'Kansas', score: '3-1' },
   'PITT-R2-2': { w: 'BYU', score: '3-2' },
+  'PITT-R2-3': { w: 'Florida', score: '3-2' },
   'UK-R2-0': { w: 'Kentucky', score: '3-0' },
+  'UK-R2-1': { w: 'Purdue', score: '3-0' },
+  'UK-R2-2': { w: 'Indiana', score: '3-1' },
   'UK-R2-3': { w: 'Wisconsin', score: '3-2' },
   'LOU-R2-0': { w: 'Louisville', score: '3-0' },
   'LOU-R2-1': { w: 'Tennessee', score: '3-1' },
   'LOU-R2-2': { w: 'Arizona State', score: '3-0' },
+  'LOU-R2-3': { w: 'SMU', score: '3-2' },
 };
 
 /* Game date + time per match (ET), from the official NCAA schedule
