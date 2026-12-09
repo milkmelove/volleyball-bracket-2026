@@ -34,6 +34,15 @@ Tournament, with the Volleyball Ratings model picks pre-filled.
   Louisville 7.4, Kentucky 6.7 — recomputed from the correct semifinal
   pairing (Nebraska-reg vs Louisville-reg, Kentucky-reg vs Pitt-reg).
   The remaining title odds are the Nov 29 file.
+- Dec 9, 2026 re-solve (resolve-dec9.py / resolve-dec9.json): strengths,
+  S16/E8 picks, H2H, title odds and region win re-solved off the 7 priced
+  DraftKings Sweet 16 moneylines (BettingView NJ), ridge-regularized
+  (lambda=1.0) to the Nov 29 strengths. S16 pairings are the actual Round 2
+  winners — Kansas beat Minnesota, Indiana beat Vanderbilt — and Nebraska–
+  Texas had no line yet, so both stay at pre-tournament strengths. Title
+  odds now Nebraska 54.7, Pitt 21.6, Kentucky 9.2, Louisville 8.3.
+  `verify_data.py` checks S16/E8/H2H/title/region against the Dec 9
+  re-solve; `shot.py` render-tests the refreshed app.
 - `verify_data.py` cross-checks every matchup, set score, win %, fair
   price, title odd and region win % in this app against those files
   (plus the bracket generator in `~/workspace/volleyball/bracket-widget/`).

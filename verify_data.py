@@ -10,9 +10,21 @@
   Louisville 7.4, Kentucky 6.7 — recomputed from the correct semifinal
   pairing. The md table still holds the Nov 29 top-4 numbers, so check #4
   expects the corrected values for those four and the md values for the rest.
+- Dec 9, 2026 re-solve (resolve-dec9.py / resolve-dec9.json): S16/E8,
+  H2H, title odds and region win are checked against the re-solved
+  strengths, NOT the Nov 29 projection — the Nov 29 file priced
+  pre-tournament pairings (Minnesota, Vanderbilt) that did not advance.
+  S16/E8 rows are re-derived here with the app's own method
+  (logistic(strength diff), set-score rule, EXACT_CURVE interpolation).
+- Dec 5 R2 upset fixes (commit 5c74414): NEB R2-4 is Penn State/Yale
+  and UK R2-2 is Purdue/EKU, the actual Round 2 pairings after the
+  upsets; those two rows are checked against the override table below,
+  not projection.py / the md.
 Name mapping: app.js uses bracket display names; source files use projection names.
 """
 import ast
+import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -66,6 +78,53 @@ for m in re.finditer(r"'([^']+)': \{ w: '([^']+)', pct: ([\d.]+), score: '([^']+
 # TITLE_ODDS
 todds_m = re.search(r"const TITLE_ODDS = \[(.*?)\];", js, re.S)
 TITLE_JS = ast.literal_eval("[" + todds_m.group(1).replace("true", "True").replace("false", "False") + "]")
+
+# ---------- Dec 9, 2026 re-solve (resolve-dec9.json) ----------
+# S16/E8, H2H, title odds and region win are checked against the re-solved
+# strengths here, NOT the Nov 29 projection (which priced pre-tournament
+# pairings that did not advance). derived_matchup/derived_exact replicate
+# the app's own method (app.js derivedMatchup/derivedExact).
+RESOLVE = json.loads((WS / "volleyball/bracket-app/resolve-dec9.json").read_text(encoding="utf-8"))
+NEW_STRENGTH = RESOLVE["new"]
+EXACT_CURVE = [
+    [50, 21.5], [53.1, 21.6], [54, 21.8], [57.2, 23.5], [60.7, 25.3],
+    [64.9, 27.6], [70.9, 30.1], [76, 31.8], [80.6, 32.6], [86.4, 36.5],
+    [87.3, 37.9], [88.7, 40.5], [91, 45.3], [94.5, 55.3], [97, 65.9],
+    [98.4, 75.1], [99.4, 85.6], [99.9, 95],
+]
+def derived_exact(pct):
+    for i in range(1, len(EXACT_CURVE)):
+        if pct <= EXACT_CURVE[i][0]:
+            a, b = EXACT_CURVE[i - 1], EXACT_CURVE[i]
+            return a[1] + (b[1] - a[1]) * (pct - a[0]) / (b[0] - a[0])
+    return 95.0
+def derived_matchup(a, b):
+    d = NEW_STRENGTH[a] - NEW_STRENGTH[b]
+    p = 100 / (1 + math.exp(-d))
+    w = a if d >= 0 else b
+    pct = max(p, 100 - p)
+    score = "3-2" if pct < 53.5 else ("3-1" if pct < 83.5 else "3-0")
+    return (w, round(pct, 1), score, round(derived_exact(pct), 1), pct < 65)
+
+# S16 pairings: the ACTUAL Round 2 winners. E8 pairings: the model's S16
+# winners (every S16 favorite advances in the model).
+DEC9_S16 = {
+    "NEB": [("Nebraska", "Texas"), ("Penn State", "Oregon")],
+    "PITT": [("Pitt", "Kansas"), ("Florida", "BYU")],
+    "UK": [("Kentucky", "Purdue"), ("Wisconsin", "Indiana")],
+    "LOU": [("Louisville", "Tennessee"), ("Arizona State", "SMU")],
+}
+DEC9_E8 = {
+    "NEB": [("Nebraska", "Penn State")],
+    "PITT": [("Pitt", "Florida")],
+    "UK": [("Kentucky", "Wisconsin")],
+    "LOU": [("Louisville", "Arizona State")],
+}
+# R2 upset-fix overrides (Dec 5 commit 5c74414): (region, idx) -> app.js row
+R2_OVERRIDES = {
+    ("NEB", 3): ("Penn State", "Yale", 88.7, "3-0", 40.5, False),
+    ("UK", 1): ("Purdue", "Eastern Kentucky", 88.7, "3-0", 40.4, False),
+}
 
 # ---------- parse source: generate.py REGIONALS ----------
 sys.path.insert(0, str(WIDGET))
@@ -154,8 +213,10 @@ for reg_full, matches in REGIONALS.items():
         if jr[4] != pscore or abs(jr[5] - pexact) > 0.01:
             err(f"{rid} R1-{i+1}: score/exact vs projection.py {pscore}/{pexact}")
 
-# 2. R2/S16/E8: winner/loser/pct vs projection.py, score/exact/close vs md calls
-def check_later(table_js, table_py, scores_py, md_round, label):
+# 2. R2: winner/loser/pct vs projection.py, score/exact/close vs md calls —
+# except the two Dec 5 upset-fix rows, checked against R2_OVERRIDES.
+# S16/E8 are checked separately against the Dec 9 re-solve (below).
+def check_later(table_js, table_py, scores_py, md_round, label, overrides=None):
     calls = CALLS[md_round]
     for reg_full, rows_py in table_py.items():
         rid = REG_NAME[reg_full]
@@ -164,6 +225,11 @@ def check_later(table_js, table_py, scores_py, md_round, label):
         rows_js = table_js[rid]
         assert len(rows_js) == len(rows_py), f"{rid} {label} count"
         for i, (rp, rj) in enumerate(zip(rows_py, rows_js)):
+            if overrides and (rid, i) in overrides:
+                exp = overrides[(rid, i)]
+                if tuple(rj) != exp:
+                    err(f"{rid} {label}-{i+1}: app.js {tuple(rj)} != upset-fix override {exp}")
+                continue
             w_py, ws, l_py, ls, pct_py = rp
             w_js, l_js, pct_js, score_js, exact_js, close_js = rj
             if disp(w_js) != disp(w_py) or disp(l_js) != disp(l_py):
@@ -183,58 +249,72 @@ def check_later(table_js, table_py, scores_py, md_round, label):
             if score_js != pscore or abs(exact_js - pexact) > 0.01:
                 err(f"{rid} {label}-{i+1}: score/exact vs projection.py {pscore}/{pexact}")
 
-check_later(R2_JS, R2_PY, R2_SC, "R2", "R2")
-check_later(S16_JS, S16_PY, S16_SC, "S16", "S16")
-check_later(E8_JS, E8_PY, E8_SC, "E8", "E8")
+check_later(R2_JS, R2_PY, R2_SC, "R2", "R2", overrides=R2_OVERRIDES)
 
-# 3. H2H vs md semis/final + projection.py ff_match pcts
-# md semis: Nebraska–Pittsburgh Nebraska 3-1 (27.6); Kentucky–Louisville Louisville 3-1 (22.3)
-# md final: Nebraska–Louisville Nebraska 3-1 (31.8)
-# projection.py ff_match pcts: Nebraska 64.9 over Pitt, Louisville 54.9 over Kentucky, Nebraska 76.0 over Louisville
-ff_expect = {
-    "Louisville|Nebraska": ("Nebraska", 76.0, "3-1", 31.8),
-    "Nebraska|Pitt": ("Nebraska", 64.9, "3-1", 27.6),
-    "Kentucky|Louisville": ("Louisville", 54.9, "3-1", 22.3),
-}
+# 2b. S16/E8: re-derived from the Dec 9 strengths (pairings + win % +
+# set score + exact % + close flag). The Nov 29 projection priced
+# Minnesota/Vanderbilt pairings that did not happen, so it is not the
+# source of truth here.
+def check_dec9(table_js, pairs, label):
+    for rid, plist in pairs.items():
+        rows_js = table_js[rid]
+        assert len(rows_js) == len(plist), f"{rid} {label} count"
+        for i, (a, b) in enumerate(plist):
+            w, pct, score, exact, close = derived_matchup(a, b)
+            loser = b if w == a else a
+            rj = tuple(rows_js[i])
+            exp = (w, loser, pct, score, exact, close)
+            if rj != exp:
+                err(f"{rid} {label}-{i+1}: app.js {rj} != Dec 9 derived {exp}")
+
+check_dec9(S16_JS, DEC9_S16, "S16")
+check_dec9(E8_JS, DEC9_E8, "E8")
+
+# 3. H2H vs the Dec 9 re-solve: re-derived from the new strengths.
+# (The Nov 29 md semi/final calls — Nebraska 76.0 over Louisville,
+# 64.9 over Pitt, Louisville 54.9 over Kentucky — are superseded.)
+ff_expect = {}
+for key in ("Louisville|Nebraska", "Nebraska|Pitt", "Kentucky|Louisville"):
+    a, b = key.split("|")
+    w, pct, score, exact, _close = derived_matchup(a, b)
+    ff_expect[key] = (w, pct, score, exact)
 for key, (w, pct, score, exact) in ff_expect.items():
     got = h2h.get(key)
     if not got:
         err(f"H2H missing {key}"); continue
     if got != (w, pct, score, exact):
-        err(f"H2H {key}: app.js {got} != expected {(w, pct, score, exact)}")
+        err(f"H2H {key}: app.js {got} != Dec 9 derived {(w, pct, score, exact)}")
 sf_calls = CALLS["SF"]
 assert len(sf_calls) == 2, f"md SF calls: {len(sf_calls)}"
 f_calls = CALLS["F"]
 assert len(f_calls) == 1, f"md F calls: {len(f_calls)}"
-# verify md semi/final calls match the H2H numbers (cross-check the source itself)
-for w, loser, score, exact, close in sf_calls + f_calls:
-    key = "|".join(sorted([disp(w), disp(loser)]))
-    h = h2h.get(key)
-    if h and (h[0] != disp(w) or h[2] != score or abs(h[3] - exact) > 0.01):
-        err(f"H2H {key} inconsistent with md call {w} {score} ({exact})")
+# (No md-consistency check here: the md SF/F calls are the Nov 29 numbers,
+# superseded by the Dec 9 re-solve above.)
 
-# 4. Title odds: top 4 are the Dec 1 corrected run (correct semifinal pairing),
-# the rest vs the Nov 29 md table.
-CORRECTED_TOP4 = {"Nebraska": 60.2, "Pitt": 20.7, "Louisville": 7.4, "Kentucky": 6.7}
-for name, pct in TITLE_JS:
-    if name in CORRECTED_TOP4:
-        if abs(pct - CORRECTED_TOP4[name]) > 0.01:
-            err(f"title odds {name}: app.js {pct} != Dec 1 corrected {CORRECTED_TOP4[name]}")
-        continue
-    md_pct = next((v for k, v in todds_md.items() if disp(k) == disp(name)), None)
-    if md_pct is None:
-        err(f"title odds: {name} not in md table"); continue
-    if abs(pct - md_pct) > 0.01:
-        err(f"title odds {name}: app.js {pct} != md {md_pct}")
+# 4. Title odds: exactly the Dec 9 enumeration, 1-decimal, teams rounding
+# to 0.0% omitted (Indiana 0.04, Texas 0.02, Oregon 0.01).
+title_expect = {t: round(v, 1) for t, v in RESOLVE["title"].items() if round(v, 1) > 0}
+if dict(TITLE_JS) != title_expect:
+    for name, pct in TITLE_JS:
+        exp = title_expect.get(name)
+        if exp is None:
+            err(f"title odds: {name} not in Dec 9 resolve")
+        elif abs(pct - exp) > 0.01:
+            err(f"title odds {name}: app.js {pct} != Dec 9 resolve {exp}")
+    for name in title_expect:
+        if name not in dict(TITLE_JS):
+            err(f"title odds: {name} missing from app.js (Dec 9 resolve {title_expect[name]})")
 
-# 5. Region win % vs projection.py
-for reg_full, (champ, pct) in REGION_WIN_PY.items():
-    rid = REG_NAME[reg_full]
+# 5. Region win % vs the Dec 9 enumeration (resolve-dec9.json).
+for reg_full, rid in REG_NAME.items():
     m = re.search(r"REGION_WIN = \{[^}]*" + rid + r": \['([^']+)', ([\d.]+)\]", js)
     if not m:
         err(f"REGION_WIN missing {rid} in app.js"); continue
-    if disp(m.group(1)) != disp(champ) or abs(float(m.group(2)) - pct) > 0.01:
-        err(f"REGION_WIN {rid}: app.js {m.group(1)}/{m.group(2)} != py {champ}/{pct}")
+    cands = DEC9_S16[rid][0] + DEC9_S16[rid][1]
+    champ = max(cands, key=lambda t: RESOLVE["region"][t])
+    exp_pct = round(RESOLVE["region"][champ], 1)
+    if disp(m.group(1)) != disp(champ) or abs(float(m.group(2)) - exp_pct) > 0.01:
+        err(f"REGION_WIN {rid}: app.js {m.group(1)}/{m.group(2)} != Dec 9 resolve {champ}/{exp_pct}")
 
 # 6. Counts
 total = sum(len(v) for v in R1_JS.values()) + sum(len(v) for v in R2_JS.values()) \

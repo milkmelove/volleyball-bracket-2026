@@ -4,8 +4,11 @@
  * Semifinal pairing uses the REAL bracket: Nebraska-reg vs Louisville-reg,
  * Kentucky-reg vs Pitt-reg (the projection file assumed the other pairing).
  * SF/final win % are the model's head-to-head numbers for that exact matchup.
- * Title odds: top 4 are the Dec 1 corrected run (correct semifinal pairing);
- * the rest are the Nov 29 projection file.
+ * Strengths re-solved Dec 9, 2026 off DraftKings Sweet 16 moneylines
+ * (BettingView NJ; 7 of 8 priced — Nebraska-Texas had no line yet, so
+ * Nebraska/Texas stay at pre-tournament strengths), ridge-regularized
+ * (lambda=1.0) to the Nov 29 strengths. Title/region odds by exact
+ * bracket enumeration from the new strengths (see resolve-dec9.py).
  */
 'use strict';
 
@@ -54,7 +57,15 @@ const R1 = {
   ],
 };
 
-/* Later-round model picks: [winner, loser, win %, set score, exact %, close] */
+/* Later-round model picks: [winner, loser, win %, set score, exact %, close]
+ * R2 rows are the Nov 29 projection file, except the two Dec 5 upset fixes
+ * (Penn State/Yale, Purdue/EKU — actual R2 pairings after the upsets).
+ * S16/E8 rows were refreshed Dec 9, 2026: pairings are the ACTUAL Round 2
+ * winners (Kansas beat Minnesota; Indiana beat Vanderbilt) and win % /
+ * set score / exact % are derived from the re-solved Dec 9 strengths via
+ * derivedMatchup/derivedExact (see resolve-dec9.py). Nebraska-Texas is
+ * unchanged — no DraftKings line existed, so both stay at prior strengths.
+ * Verify with python3 verify_data.py (Dec 9 source of truth). */
 const R2 = {
   NEB: [
     ['Nebraska', 'Miami (FL)', 99.4, '3-0', 85.6, false],
@@ -84,50 +95,61 @@ const R2 = {
 const S16 = {
   NEB: [
     ['Nebraska', 'Texas', 97.0, '3-0', 65.9, false],
-    ['Penn State', 'Oregon', 52.6, '3-2', 21.6, true],
+    ['Penn State', 'Oregon', 61.5, '3-1', 25.7, true],
   ],
   PITT: [
-    ['Pitt', 'Minnesota', 87.3, '3-0', 37.9, true],
-    ['Florida', 'BYU', 51.1, '3-2', 21.5, true],
+    ['Pitt', 'Kansas', 89.5, '3-0', 42.3, false],
+    ['Florida', 'BYU', 55.7, '3-1', 22.7, true],
   ],
   UK: [
-    ['Kentucky', 'Purdue', 75.0, '3-1', 31.5, true],
-    ['Wisconsin', 'Vanderbilt', 73.0, '3-1', 30.9, false],
+    ['Kentucky', 'Purdue', 82.4, '3-1', 33.8, false],
+    ['Wisconsin', 'Indiana', 74.9, '3-1', 31.4, false],
   ],
   LOU: [
-    ['Louisville', 'Tennessee', 72.5, '3-1', 30.7, false],
-    ['Arizona State', 'SMU', 54.0, '3-1', 21.8, true],
+    ['Louisville', 'Tennessee', 76.7, '3-1', 31.9, false],
+    ['Arizona State', 'SMU', 56.1, '3-1', 22.9, true],
   ],
 };
 const E8 = {
-  NEB: [['Nebraska', 'Penn State', 96.8, '3-0', 65.1, false]],
-  PITT: [['Pitt', 'Florida', 75.9, '3-1', 31.8, true]],
-  UK: [['Kentucky', 'Wisconsin', 64.2, '3-1', 27.0, false]],
-  LOU: [['Louisville', 'Arizona State', 69.5, '3-1', 29.6, false]],
+  NEB: [['Nebraska', 'Penn State', 96.2, '3-0', 62.4, false]],
+  PITT: [['Pitt', 'Florida', 75.1, '3-1', 31.5, false]],
+  UK: [['Kentucky', 'Wisconsin', 71.2, '3-1', 30.2, false]],
+  LOU: [['Louisville', 'Arizona State', 70.9, '3-1', 30.1, false]],
 };
 
-/* Head-to-head model numbers the projection file priced (round-independent,
- * neutral-site). Used for the Final Four, where the real pairing differs
+/* Head-to-head model numbers for the Final Four (round-independent,
+ * neutral-site). Re-solved Dec 9, 2026 from the new TEAM_STRENGTH via the
+ * same logistic + exact-curve method (see derivedMatchup/derivedExact).
+ * Old projection-file values: Louisville|Nebraska 76.0% 3-1 exact 31.8;
+ * Nebraska|Pitt 64.9% 3-1 exact 27.6; Kentucky|Louisville 54.9% 3-1
+ * exact 22.3. Used for the Final Four, where the real pairing differs
  * from the pairing the file assumed. */
 const H2H = {
-  'Louisville|Nebraska': { w: 'Nebraska', pct: 76.0, score: '3-1', exact: 31.8 },
-  'Nebraska|Pitt': { w: 'Nebraska', pct: 64.9, score: '3-1', exact: 27.6 },
-  'Kentucky|Louisville': { w: 'Louisville', pct: 54.9, score: '3-1', exact: 22.3 },
+  'Louisville|Nebraska': { w: 'Nebraska', pct: 73.9, score: '3-1', exact: 31.1 },
+  'Nebraska|Pitt': { w: 'Nebraska', pct: 63.8, score: '3-1', exact: 27.0 },
+  'Kentucky|Louisville': { w: 'Louisville', pct: 52.1, score: '3-2', exact: 21.6 },
 };
 
-/* Team strengths implied by every matchup the projection file priced.
- * The 63 priced pairings connect all 64 teams, so solving their win %
- * as logistic(strength difference) reproduces each priced matchup and
- * also prices every alternate pairing if the other team advances.
- * Round-1 prices shown as >=99.5% are treated as 99.5% for this solve. */
+/* Team strengths: re-solved Dec 9, 2026 off the 7 priced DraftKings Sweet 16
+ * moneylines (BettingView NJ), ridge-regularized (lambda=1.0) to the Nov 29
+ * strengths below (kept here as the prior). Method: each moneyline pair ->
+ * no-vig win % -> target logit; minimize squared logit error + lambda *
+ * squared movement from prior. Nebraska-Texas had no DraftKings line yet,
+ * so Nebraska/Texas are unchanged. Neutral-site strengths, no home-court
+ * adjustment, matching the original method. See resolve-dec9.py.
+ * PRIOR (Nov 29): Nebraska 4.0329, Pitt 3.4182, Louisville 2.8802,
+ * Kentucky 2.6836, Florida 2.2710, BYU 2.2270, Wisconsin 2.0995,
+ * Arizona State 2.0566, Tennessee 1.9108, SMU 1.8963, Purdue 1.5850,
+ * Kansas 1.3663, Indiana 0.8149, Penn State 0.6234, Texas 0.5568,
+ * Oregon 0.5193 (all other teams unchanged from the Nov 29 solve). */
 const TEAM_STRENGTH = {
-  'Nebraska': 4.0329, 'Pitt': 3.4182, 'Louisville': 2.8802, 'Kentucky': 2.6836,
-  'Florida': 2.2710, 'BYU': 2.2270, 'Wisconsin': 2.0995, 'Arizona State': 2.0566,
-  'Tennessee': 1.9108, 'SMU': 1.8963, 'Purdue': 1.5850, 'Texas A&M': 1.4961,
-  'Minnesota': 1.4905, 'Kansas': 1.3663, 'Stanford': 1.2457, 'Vanderbilt': 1.1049,
+  'Nebraska': 4.0329, 'Pitt': 3.4662, 'Louisville': 2.9902, 'Kentucky': 2.9068,
+  'Florida': 2.3633, 'BYU': 2.1347, 'Wisconsin': 2.0040, 'Arizona State': 2.0992,
+  'Tennessee': 1.8008, 'SMU': 1.8537, 'Purdue': 1.3618, 'Texas A&M': 1.4961,
+  'Minnesota': 1.4905, 'Kansas': 1.3183, 'Stanford': 1.2457, 'Vanderbilt': 1.1049,
   'North Carolina': 0.9060, 'Illinois': 0.8864, 'UCLA': 0.8707, 'Colorado State': 0.8227,
-  'Indiana': 0.8149, 'San Diego': 0.6765, 'Creighton': 0.6753, 'Penn State': 0.6234,
-  'Baylor': 0.6178, 'Texas': 0.5568, 'Oregon': 0.5193, 'Washington': 0.4752,
+  'Indiana': 0.9104, 'San Diego': 0.6765, 'Creighton': 0.6753, 'Penn State': 0.8056,
+  'Baylor': 0.6178, 'Texas': 0.5568, 'Oregon': 0.3371, 'Washington': 0.4752,
   'Michigan State': 0.4525, 'Colorado': 0.4180, 'Georgia': 0.2248, 'TCU': 0.1221,
   'Georgia Southern': 0.1094, 'Marquette': 0.0363, 'Ball State': -0.1155, 'Missouri': -0.1709,
   'Cal Poly': -0.2668, 'Hawaii': -0.2830, 'Wright State': -0.3831, 'Dayton': -0.4428,
@@ -175,12 +197,19 @@ const REGIONS = [
   { id: 'LOU', name: 'Louisville', full: 'Louisville Regional', pos: 'Bottom Left', host: 'Louisville, Ky.', overall: 4, record: '28-4' },
 ];
 
+/* Title odds, re-solved Dec 9, 2026: exact bracket enumeration from the new
+ * strengths (all 2^15 paths; SF Nebraska-reg vs Louisville-reg, Kentucky-reg
+ * vs Pitt-reg; neutral-site, no home adjustment). Indiana 0.04%, Texas 0.02%,
+ * Oregon 0.01% round to 0.0% and are omitted. Old values (Dec 1/Nov 29):
+ * Nebraska 60.2, Pitt 20.7, Louisville 7.4, Kentucky 6.7, Wisconsin 2.0,
+ * Arizona State 0.7, Florida 0.7, SMU 0.6, BYU 0.5, Tennessee 0.5. */
 const TITLE_ODDS = [
-  ['Nebraska', 60.2], ['Pitt', 20.7], ['Louisville', 7.4], ['Kentucky', 6.7],
-  ['Wisconsin', 2.0], ['Arizona State', 0.7], ['Florida', 0.7], ['SMU', 0.6],
-  ['BYU', 0.5], ['Tennessee', 0.5],
+  ['Nebraska', 54.7], ['Pitt', 21.6], ['Kentucky', 9.2], ['Louisville', 8.3],
+  ['Florida', 1.8], ['Wisconsin', 1.3], ['Arizona State', 1.0], ['BYU', 0.9],
+  ['SMU', 0.5], ['Tennessee', 0.4], ['Purdue', 0.1], ['Kansas', 0.1],
+  ['Penn State', 0.1],
 ];
-const REGION_WIN = { NEB: ['Nebraska', 95.2], PITT: ['Pitt', 68.0], UK: ['Kentucky', 53.9], LOU: ['Louisville', 55.6] };
+const REGION_WIN = { NEB: ['Nebraska', 93.8], PITT: ['Pitt', 68.8], UK: ['Kentucky', 62.1], LOU: ['Louisville', 56.0] };
 
 /* Official results, verified against the source (ESPN/NCAA scoreboard).
  * Key: match id (e.g. 'NEB-R1-0'). Value: { w: winner, score: '3-1' }.
@@ -319,15 +348,17 @@ const SCHEDULE = {
   'F': ['Sun Dec 20', '3:30 PM'],
 };
 
+/* Where the bracket is most likely to break — upcoming matches only.
+ * Refreshed Dec 9, 2026 off the re-solved strengths (same derivedMatchup
+ * numbers as the S16/E8 rows and H2H above). Round 1/2 entries were
+ * removed once those rounds finished; the Vanderbilt-over-Indiana call
+ * is gone because Indiana won that match 3-1. */
 const UPSET_WATCH = [
-  { round: 'Sweet 16', text: 'Florida over BYU', pct: 51.1 },
-  { round: 'Sweet 16', text: 'Penn State over Oregon', pct: 52.6 },
-  { round: 'Sweet 16', text: 'Arizona State over SMU', pct: 54.0 },
-  { round: 'Round 1', text: 'UCLA over Colorado State', pct: 51.2 },
-  { round: 'Round 1', text: 'Missouri over Hawaii', pct: 52.8 },
-  { round: 'Round 2', text: 'Minnesota over Kansas', pct: 53.1 },
-  { round: 'Round 2', text: 'Vanderbilt over Indiana', pct: 57.2 },
-  { round: 'Final', text: 'Louisville over Kentucky (if they meet)', pct: 54.9 },
+  { round: 'Semifinal', text: 'Louisville over Kentucky (if they meet)', pct: 52.1 },
+  { round: 'Sweet 16', text: 'Florida over BYU', pct: 55.7 },
+  { round: 'Sweet 16', text: 'Arizona State over SMU', pct: 56.1 },
+  { round: 'Sweet 16', text: 'Penn State over Oregon', pct: 61.5 },
+  { round: 'Final', text: 'Nebraska over Pitt (if they meet)', pct: 63.8 },
 ];
 
 const ROUND_LABELS = {
@@ -981,10 +1012,10 @@ function renderFinalFour() {
   html += '</div>';
   if (champ) {
     html += '<div class="champion-card"><h3>Your champion</h3><div class="champ-name">' + esc(champ) + '</div>'
-      + '<p>Model champion: <b>Nebraska</b> (60.2% title odds — probably too high).</p></div>';
+      + '<p>Model champion: <b>Nebraska</b> (54.7% title odds).</p></div>';
   } else {
     html += '<div class="champion-card"><h3>Model champion</h3><div class="champ-name">Nebraska</div>'
-      + '<p>60.2% title odds — beats Louisville 3-1 in the model&rsquo;s final (76.0% to win the match). Pick your own semifinal winners above and the champion updates.</p></div>';
+      + '<p>54.7% title odds — beats Pitt 3-1 in the model&rsquo;s final (63.8% to win the match). Pick your own semifinal winners above and the champion updates.</p></div>';
   }
   html += '<div class="note-box"><b>About the semifinal pairing:</b> the projection file assumed Nebraska-region vs Pitt-region and Kentucky-region vs Louisville-region. The real bracket pairs <b>Nebraska-reg vs Louisville-reg</b> and <b>Kentucky-reg vs Pitt-reg</b>. Matchups the file priced directly keep its exact numbers; any other pairing is priced from the team strengths implied by those matchups, so every possible advancing team has model odds.</div>';
   return html;
@@ -992,23 +1023,23 @@ function renderFinalFour() {
 
 function renderOdds() {
   let html = '<h2 class="view-title">Title odds — model</h2>'
-    + '<p class="view-sub">Exact bracket calculation, every possible opponent weighted. Nebraska&rsquo;s 60.2% is probably too high — the model&rsquo;s stretched tail inflates the top seed.</p>';
+    + '<p class="view-sub">Exact bracket calculation, every possible opponent weighted. Re-solved Dec 9 off the DraftKings Sweet 16 lines; Nebraska&rsquo;s 54.7% sits below the Kalshi title market (63&ndash;68%).</p>';
   html += '<div class="odds-list">';
   TITLE_ODDS.forEach(function (row, i) {
-    const w = Math.max(2, row[1] / 60.2 * 100);
+    const w = Math.max(2, row[1] / TITLE_ODDS[0][1] * 100);
     html += '<div class="odds-row' + (i === 0 ? ' top' : '') + '"><span class="oname">' + esc(row[0]) + '</span>'
       + '<span class="obar"><i style="width:' + w.toFixed(1) + '%"></i></span>'
       + '<span class="opct">' + row[1].toFixed(1) + '%</span></div>';
   });
   html += '</div>';
-  html += '<p class="caveat">Top 4 are the Dec 1 corrected run (correct semifinal pairing: Nebraska-reg vs Louisville-reg, Kentucky-reg vs Pitt-reg). The rest are the Nov 29 projection file.</p>';
+  html += '<p class="caveat">Re-solved Dec 9, 2026 off DraftKings Sweet 16 moneylines (BettingView NJ), ridge-regularized to the pre-tournament strengths; title odds by exact bracket enumeration from the new strengths. Nebraska&ndash;Texas had no DraftKings line yet, so both stay at pre-tournament strengths.</p>';
   html += '<h3 class="section-h">Chance to win the region</h3><div class="region-win">';
   REGIONS.forEach(function (r) {
     const rw = REGION_WIN[r.id];
     html += '<span class="rw-chip"><b>' + esc(rw[0]) + '</b> ' + rw[1].toFixed(1) + '%</span>';
   });
   html += '</div>';
-  html += '<p class="caveat">Kentucky&rsquo;s region is the softest for a 1-seed: Wisconsin has a 28.3% chance to win the region — the highest of any non-1-seed — and Kentucky is only 64.2% in the Elite 8. Pittsburgh&rsquo;s region is the second-toughest draw for its 1-seed (68.0% to win it).</p>';
+  html += '<p class="caveat">Louisville&rsquo;s region is the toughest draw for a 1-seed (56.0% to win it), then Kentucky&rsquo;s (62.1%). Wisconsin has a 26.4% chance to win the region &mdash; the highest of any non-1-seed &mdash; and Kentucky is 75.4% in the Elite 8.</p>';
   return html;
 }
 
