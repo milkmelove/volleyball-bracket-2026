@@ -266,8 +266,11 @@ const RESULTS = {
   'LOU-R2-1': { w: 'Tennessee', score: '3-1' },
   'LOU-R2-2': { w: 'Arizona State', score: '3-0' },
   'LOU-R2-3': { w: 'SMU', score: '3-2' },
+  'NEB-S16-1': { w: 'Penn State', score: '3-1' },
   'PITT-S16-0': { w: 'Pitt', score: '3-0' },
   'PITT-S16-1': { w: 'Florida', score: '3-0' },
+  'UK-S16-0': { w: 'Kentucky', score: '3-0' },
+  'UK-S16-1': { w: 'Wisconsin', score: '3-0' },
   'LOU-S16-0': { w: 'Louisville', score: '3-2' },
   'LOU-S16-1': { w: 'SMU', score: '3-2' },
 };
