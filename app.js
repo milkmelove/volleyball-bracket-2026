@@ -275,6 +275,7 @@ const RESULTS = {
   'LOU-S16-0': { w: 'Louisville', score: '3-2' },
   'LOU-S16-1': { w: 'SMU', score: '3-2' },
   'PITT-E8-0': { w: 'Pitt', score: '3-0' },
+  'LOU-E8-0': { w: 'Louisville', score: '3-2' },
 };
 
 /* Game date + time per match (ET), from the official NCAA schedule
