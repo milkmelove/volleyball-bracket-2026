@@ -274,7 +274,9 @@ const RESULTS = {
   'UK-S16-1': { w: 'Wisconsin', score: '3-0' },
   'LOU-S16-0': { w: 'Louisville', score: '3-2' },
   'LOU-S16-1': { w: 'SMU', score: '3-2' },
+  'NEB-E8-0': { w: 'Penn State', score: '3-2' },
   'PITT-E8-0': { w: 'Pitt', score: '3-0' },
+  'UK-E8-0': { w: 'Wisconsin', score: '3-1' },
   'LOU-E8-0': { w: 'Louisville', score: '3-2' },
 };
 
