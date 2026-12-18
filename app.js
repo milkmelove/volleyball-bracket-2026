@@ -278,6 +278,8 @@ const RESULTS = {
   'PITT-E8-0': { w: 'Pitt', score: '3-0' },
   'UK-E8-0': { w: 'Wisconsin', score: '3-1' },
   'LOU-E8-0': { w: 'Louisville', score: '3-2' },
+  'SF1': { w: 'Louisville', score: '3-0' },
+  'SF2': { w: 'Pitt', score: '3-1' },
 };
 
 /* Game date + time per match (ET), from the official NCAA schedule
